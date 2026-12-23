@@ -3,6 +3,7 @@ import type { CollisionWorld } from '../engine/collision';
 import type { Effects } from './effects';
 import type { Target } from './types';
 import { sfx } from '../engine/audio';
+import { model } from '../engine/models';
 
 const SHOT_SPEED = 30;
 const SHOT_RADIUS = 0.14;
@@ -21,10 +22,6 @@ const coreGeo = new THREE.SphereGeometry(SHOT_RADIUS, 10, 8);
 const glowGeo = new THREE.SphereGeometry(SHOT_RADIUS * 1.9, 10, 8);
 const coreMat = new THREE.MeshBasicMaterial({ color: 0xffffe0 });
 const glowMat = new THREE.MeshBasicMaterial({ color: 0x9cff5a, transparent: true, opacity: 0.45, depthWrite: false });
-const missileGeo = new THREE.CylinderGeometry(0.07, 0.09, 0.45, 8).rotateX(Math.PI / 2);
-const missileTipGeo = new THREE.ConeGeometry(0.09, 0.18, 8).rotateX(Math.PI / 2).translate(0, 0, 0.3);
-const missileMat = new THREE.MeshBasicMaterial({ color: 0xf0f0f0 });
-const missileTipMat = new THREE.MeshBasicMaterial({ color: 0xff4a3a });
 const MISSILE_SPEED = 20;
 
 export class Projectiles {
@@ -37,15 +34,15 @@ export class Projectiles {
     private targets: () => Target[],
   ) {}
 
-  /** Buster shots in flight (missiles don't count toward the limit). */
+  /** Arc shots in flight (missiles don't count toward the limit). */
   get count() {
     return this.shots.filter((s) => !s.missile).length;
   }
 
-  /** Active Buster: a homing missile that curls toward its target. */
+  /** Twin Seekers: a homing missile that curls toward its target. */
   fireMissile(origin: THREE.Vector3, dir: THREE.Vector3, target: Target | null) {
     const group = new THREE.Group();
-    group.add(new THREE.Mesh(missileGeo, missileMat), new THREE.Mesh(missileTipGeo, missileTipMat));
+    group.add(model('seeker'));
     group.position.copy(origin);
     this.scene.add(group);
     this.shots.push({
@@ -73,7 +70,7 @@ export class Projectiles {
       damage: opts.damage ?? 1,
       homing: opts.homing ?? null,
     });
-    sfx.buster();
+    sfx.arcShot();
   }
 
   update(dt: number) {
@@ -81,7 +78,7 @@ export class Projectiles {
     for (let i = this.shots.length - 1; i >= 0; i--) {
       const s = this.shots[i];
       const speed = s.missile ? Math.min(MISSILE_SPEED * 1.4, s.vel.length() + dt * 30) : SHOT_SPEED;
-      // Homing: gentle for locked-on buster shots, strong for missiles.
+      // Homing: gentle for locked-on arc shots, strong for missiles.
       if (s.homing?.alive) {
         tmp.subVectors(s.homing.center, s.group.position).normalize().multiplyScalar(speed);
         s.vel.lerp(tmp, Math.min(1, dt * (s.missile ? 5 : 10)));

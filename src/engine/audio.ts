@@ -64,7 +64,7 @@ function noise(dur: number, vol: number, cutoff: number, delay = 0) {
 }
 
 export const sfx = {
-  buster() {
+  arcShot() {
     tone({ type: 'square', from: 1400, to: 300, dur: 0.12, vol: 0.18 });
     tone({ type: 'sawtooth', from: 700, to: 200, dur: 0.1, vol: 0.08 });
   },
@@ -113,7 +113,7 @@ export const sfx = {
     tone({ type: 'square', from: 900, to: 180, dur: 0.22, vol: 0.18 });
     noise(0.1, 0.25, 2000);
   },
-  zenny() {
+  chits() {
     tone({ type: 'triangle', from: 1568, to: 1568, dur: 0.06, vol: 0.12 });
     tone({ type: 'triangle', from: 2093, to: 2093, dur: 0.12, vol: 0.12, delay: 0.05 });
   },

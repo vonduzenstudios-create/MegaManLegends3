@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { fbm, smoothstep } from '../../engine/noise';
 
-// World layout. +Z is north: the Flutter crash site is at the south end,
-// the grassy path climbs north to Apple Market, and the ruin entrance is
+// World layout. +Z is north: the Marigold crash site is at the south end,
+// the grassy path climbs north to Saffron Rise, and the ruin entrance is
 // cut into a hillside just west of the market gate.
 
 export const BOUNDS = { minX: -52, maxX: 52, minZ: -28, maxZ: 200 };
@@ -76,6 +76,9 @@ export function terrainHeight(x: number, z: number) {
   // The hill the ruin is dug into.
   const dRuin = Math.hypot(x - (RUIN.x - 9), z - RUIN.y);
   h += (1 - smoothstep(4, 15, dRuin)) * 7;
+  // Level ground in front of its door, easing back into the slope.
+  const court = Math.hypot(Math.max(0, RUIN.x - 0.5 - x, x - RUIN.x - 6), Math.max(0, Math.abs(z - RUIN.y) - 5));
+  h = THREE.MathUtils.lerp(baseElevation(RUIN.y), h, smoothstep(0, x < RUIN.x ? 4 : 7, court));
 
   // Ridges along the edges of the playable area.
   const edgeX = Math.max(0, Math.abs(x) - 36);

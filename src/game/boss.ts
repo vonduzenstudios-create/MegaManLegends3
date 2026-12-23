@@ -1,15 +1,18 @@
 import * as THREE from 'three';
 import { sfx } from '../engine/audio';
-import { toon, toonMesh } from '../engine/toon';
-import { BONE, EYE, TRIM, type EnemyContext } from './enemies';
+import { model, ownGlow } from '../engine/models';
+import type { EnemyContext } from './enemies';
 import type { Victim } from './combat';
 import type { Target } from './types';
 
-export const BOSS_NAME = 'COLOSSUS REAVERBOT';
+export const BOSS_NAME = 'VAULTBACK';
 const MAX_HP = 150;
 const BODY_Y = 3.4;
 const RADIUS = 2.4;
-const ARMOR = 0x9a8a6a;
+const PORCELAIN = 0xf1eadb;
+/** Light in the seams: calm, then enraged. */
+const GLYPH_CALM = 0x5ae0ff;
+const GLYPH_RAGE = 0xff4a38;
 
 type State = 'dormant' | 'intro' | 'walk' | 'stomp' | 'volley' | 'roar' | 'charge' | 'stunned' | 'laser' | 'breaking' | 'dying' | 'dead';
 
@@ -21,10 +24,10 @@ export interface BossHooks {
 }
 
 /**
- * A giant four-legged Reaverbot guarding the ruin's core.
+ * Vaultback, a giant Graven that carries a mausoleum and guards the ruin's core.
  *  Phase 1: stomps that send shockwaves along the floor, cannon volleys.
  *  Phase 2: faster; summons hoppers and charges (stuns itself on walls).
- *  Phase 3: armour blown off, glyphs turn red, sweeping eye laser.
+ *  Phase 3: the mausoleum is blown off, the seams turn red, sweeping eye laser.
  */
 export class Boss implements Target {
   readonly root = new THREE.Group();
@@ -51,11 +54,11 @@ export class Boss implements Target {
 
   private body = new THREE.Group();
   private head = new THREE.Group();
-  private armor = new THREE.Group();
-  private legs: THREE.Group[] = [];
+  private armor = model('vault_shrine');
+  private legs: { hip: THREE.Group; foot: THREE.Object3D }[] = [];
   private cannons: THREE.Object3D[] = [];
-  private eyeMat: THREE.MeshToonMaterial;
-  private glyphMat: THREE.MeshToonMaterial;
+  private eyeMat: THREE.MeshBasicMaterial;
+  private glyphMat: THREE.MeshBasicMaterial;
   private beam: THREE.Mesh;
 
   constructor(
@@ -63,9 +66,13 @@ export class Boss implements Target {
     private home: THREE.Vector3,
     private hooks: BossHooks,
   ) {
-    this.eyeMat = toon(EYE, { emissive: 0xc01810 }).clone();
-    this.glyphMat = toon(0x5ae0ff, { emissive: 0x2a9ac0 }).clone();
-    this.buildModel();
+    const shell = model('vault_body');
+    const mask = model('vault_head');
+    this.glyphMat = ownGlow(shell);
+    this.eyeMat = ownGlow(mask);
+    this.head.add(mask);
+    this.body.add(shell, this.head, this.armor);
+    this.buildLimbs();
     this.beam = new THREE.Mesh(
       new THREE.CylinderGeometry(0.22, 0.22, 1, 10, 1, true).rotateX(Math.PI / 2).translate(0, 0, 0.5),
       new THREE.MeshBasicMaterial({ color: 0xff6a5a, transparent: true, opacity: 0.85, depthWrite: false }),
@@ -83,83 +90,36 @@ export class Boss implements Target {
     return this.state !== 'dormant' && this.state !== 'dead';
   }
 
-  private buildModel() {
-    const add = (parent: THREE.Object3D, geo: THREE.BufferGeometry, color: number, x: number, y: number, z: number) => {
-      const m = toonMesh(geo, color);
-      m.position.set(x, y, z);
-      parent.add(m);
-      return m;
-    };
-    const glyph = (parent: THREE.Object3D, w: number, h: number, d: number, x: number, y: number, z: number) => {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), this.glyphMat);
-      m.position.set(x, y, z);
-      parent.add(m);
-    };
-
+  private buildLimbs() {
     this.body.position.y = BODY_Y;
     this.root.add(this.body);
-    add(this.body, new THREE.BoxGeometry(4.2, 2.2, 5), BONE, 0, 0, 0);
-    add(this.body, new THREE.BoxGeometry(3.6, 0.7, 4.4), TRIM, 0, -1.25, 0);
-    add(this.body, new THREE.BoxGeometry(3.4, 1.6, 0.6), TRIM, 0, 0.1, -2.6);
-    for (const s of [-1, 1]) {
-      glyph(this.body, 0.06, 0.16, 4.2, s * 2.12, 0.3, 0);
-      glyph(this.body, 0.06, 0.6, 0.16, s * 2.12, -0.2, 1.2);
-      glyph(this.body, 0.06, 0.6, 0.16, s * 2.12, -0.2, -1.2);
-    }
-
-    // Head with the great eye.
     this.head.position.set(0, 0.1, 2.7);
-    this.body.add(this.head);
-    const skull = add(this.head, new THREE.SphereGeometry(1.25, 20, 14), BONE, 0, 0, 0.3);
-    skull.scale.set(1.1, 0.85, 1);
-    add(this.head, new THREE.BoxGeometry(1.8, 0.35, 1.2), TRIM, 0, -0.75, 0.7);
-    add(this.head, new THREE.BoxGeometry(2.4, 0.3, 0.9), TRIM, 0, 0.75, 0.6);
-    const socket = add(this.head, new THREE.CylinderGeometry(0.7, 0.7, 0.2, 24), TRIM, 0, 0, 1.4);
-    socket.rotation.x = Math.PI / 2;
-    const lens = new THREE.Mesh(new THREE.SphereGeometry(0.52, 20, 14), this.eyeMat);
-    lens.scale.z = 0.55;
-    lens.position.set(0, 0, 1.52);
-    this.head.add(lens);
-
-    // Armour: a bronze carapace with spikes; blown off in phase 3.
-    this.body.add(this.armor);
-    add(this.armor, new THREE.BoxGeometry(4.6, 0.4, 4.4), ARMOR, 0, 1.3, -0.1);
     for (const s of [-1, 1]) {
-      const plate = add(this.armor, new THREE.BoxGeometry(0.35, 1.6, 3.6), ARMOR, s * 2.3, 0.4, -0.1);
-      plate.rotation.z = s * -0.12;
+      const horn = model('vault_horn');
+      horn.position.set(s * 1.6, 1.25, 1.4);
+      this.body.add(horn);
+      this.cannons.push(horn);
     }
-    for (let i = 0; i < 3; i++) {
-      const spike = add(this.armor, new THREE.ConeGeometry(0.3, 1.0, 6), TRIM, 0, 1.95, -1.4 + i * 1.2);
-      spike.rotation.x = -0.4;
-    }
-
-    // Shoulder cannons.
-    for (const s of [-1, 1]) {
-      const c = new THREE.Group();
-      c.position.set(s * 1.6, 1.25, 1.4);
-      add(c, new THREE.BoxGeometry(0.8, 0.6, 0.8), TRIM, 0, 0, 0);
-      const barrel = add(c, new THREE.CylinderGeometry(0.22, 0.26, 1.4, 10), BONE, 0, 0, 0.8);
-      barrel.rotation.x = Math.PI / 2;
-      this.body.add(c);
-      this.cannons.push(c);
-    }
-
-    // Four legs: hip pivots on the body corners.
+    // Four telescoping legs hang from hip pivots on the body corners.
     for (const [x, z] of [
       [-1, 1],
       [1, 1],
       [-1, -1],
       [1, -1],
     ]) {
+      const side = x > 0 ? 'l' : 'r';
       const hip = new THREE.Group();
       hip.position.set(x * 2.2, -0.6, z * 1.7);
-      add(hip, new THREE.SphereGeometry(0.6, 12, 10), TRIM, 0, 0, 0);
-      const thigh = add(hip, new THREE.CylinderGeometry(0.42, 0.34, 2.6, 10), BONE, x * 0.35, -1.3, 0);
-      thigh.rotation.z = x * 0.25;
-      add(hip, new THREE.BoxGeometry(1.1, 0.5, 1.4), TRIM, x * 0.65, -2.6, 0.15);
+      const foot = model(`vault_foot_${side}`);
+      hip.add(model(`vault_sleeve_${side}`), foot);
       this.body.add(hip);
-      this.legs.push(hip);
+      this.legs.push({ hip, foot });
     }
+  }
+
+  /** How brightly the lantern in its face burns. */
+  private setEye(level: number) {
+    this.eyeMat.color.setScalar(0.12 + Math.min(level, 2.5) * 0.7);
   }
 
   reset() {
@@ -172,9 +132,8 @@ export class Boss implements Target {
     this.armor.visible = true;
     this.root.visible = true;
     this.beam.visible = false;
-    this.glyphMat.color.set(0x5ae0ff);
-    this.glyphMat.emissive.set(0x2a9ac0);
-    this.eyeMat.emissiveIntensity = 0.1;
+    this.glyphMat.color.set(GLYPH_CALM);
+    this.setEye(0.1);
     this.body.position.y = BODY_Y - 1.2;
     this.body.rotation.set(0, 0, 0);
     this.head.rotation.set(0.4, 0, 0);
@@ -265,7 +224,7 @@ export class Boss implements Target {
         const t = 1 - Math.max(0, this.timer) / 2.6;
         bodyY = BODY_Y - 1.2 + Math.min(1, t * 2) * 1.2;
         headPitch = 0.4 - Math.min(1, t * 2) * 0.7;
-        this.eyeMat.emissiveIntensity = Math.min(1.5, t * 3);
+        this.setEye(Math.min(1.5, t * 3));
         if (t > 0.5 && this.actionStep === 0) {
           this.actionStep = 1;
           sfx.roar();
@@ -376,21 +335,20 @@ export class Boss implements Target {
         break;
 
       case 'breaking': {
-        // Armour bursts off; glyphs and eye go red.
+        // The mausoleum bursts off and the seams burn red.
         bodyY = BODY_Y + 0.3;
         headPitch = -0.6;
         if (this.actionStep === 0) {
           this.actionStep = 1;
           this.armor.visible = false;
-          this.glyphMat.color.set(0xff5040);
-          this.glyphMat.emissive.set(0xc02010);
+          this.glyphMat.color.set(GLYPH_RAGE);
           sfx.explode();
           sfx.roar();
           this.shake = 0.8;
           for (let i = 0; i < 6; i++) {
             const p = this.local((Math.random() - 0.5) * 4, BODY_Y + 1 + Math.random(), (Math.random() - 0.5) * 4);
             this.ctx.effects.explosion(p);
-            this.ctx.effects.burst(p, { color: ARMOR, count: 6, speed: 8, size: 0.3, life: 1, gravity: -14 });
+            this.ctx.effects.burst(p, { color: PORCELAIN, count: 6, speed: 8, size: 0.3, life: 1, gravity: -14 });
           }
         }
         if (this.timer <= 0) this.begin('walk', 0.8);
@@ -401,7 +359,7 @@ export class Boss implements Target {
         bodyY = BODY_Y - (1 - this.timer / 3.2) * 1.5;
         pitch = (1 - this.timer / 3.2) * 0.3;
         headPitch = 0.6;
-        this.eyeMat.emissiveIntensity = Math.max(0, this.timer / 3.2) * (0.5 + Math.random());
+        this.setEye(Math.max(0, this.timer / 3.2) * (0.5 + Math.random()));
         if (Math.random() < dt * 9) {
           const p = this.local((Math.random() - 0.5) * 5, BODY_Y + (Math.random() - 0.5) * 2, (Math.random() - 0.5) * 5);
           this.ctx.effects.explosion(p);
@@ -441,10 +399,10 @@ export class Boss implements Target {
     this.head.rotation.x += (headPitch - this.head.rotation.x) * k;
     this.legs.forEach((leg, i) => {
       const swing = moving ? Math.sin(this.walkPhase + (i === 0 || i === 3 ? 0 : Math.PI)) * 0.35 : 0;
-      leg.rotation.x += (swing - leg.rotation.x) * k;
+      leg.hip.rotation.x += (swing - leg.hip.rotation.x) * k;
     });
     if (this.state !== 'dying' && this.state !== 'intro' && this.state !== 'dormant') {
-      this.eyeMat.emissiveIntensity = this.state === 'laser' ? 2.5 : this.phase === 3 ? 1.8 : 1.2;
+      this.setEye(this.state === 'laser' ? 2.5 : this.phase === 3 ? 1.8 : 1.2);
     }
     this.root.visible = this.state === 'dead' ? false : this.flash <= 0 || Math.floor(this.flash * 40) % 2 === 0;
     this.sync();
@@ -470,6 +428,8 @@ export class Boss implements Target {
 
   private sync() {
     this.root.position.copy(this.pos);
+    // Crouching slides the feet up into their sleeves.
+    for (const { foot } of this.legs) foot.position.y = BODY_Y - this.body.position.y;
     this.root.rotation.y = this.yaw;
     this.root.updateMatrixWorld(true);
     this.center.copy(this.body.localToWorld(new THREE.Vector3(0, 0, 0.8)));

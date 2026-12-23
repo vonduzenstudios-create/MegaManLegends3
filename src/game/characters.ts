@@ -1,7 +1,9 @@
 import type { PlayerRig } from './playerModel';
+import { buildKitModel } from './kitModel';
 import { buildZeroModel } from './zeroModel';
 
-export type CharacterId = 'zero';
+/** Kit is the hero. Zero, the previous one, is only reachable with ?hero=zero. */
+export type CharacterId = 'kit' | 'zero';
 
 export interface CharacterDef {
   id: CharacterId;
@@ -11,15 +13,25 @@ export interface CharacterDef {
   runSpeed: number;
   jumpSpeed: number;
   maxLife: number;
-  /** kick: Zero's kick. swing: a wrench swing (unused since Roll became an NPC). */
+  /** kick: a running kick. swing: an overhead tool swing (unused for now). */
   melee: 'kick' | 'swing';
 }
 
 export const CHARACTERS: Record<CharacterId, CharacterDef> = {
+  kit: {
+    id: 'kit',
+    name: 'Kit Marrow',
+    tagline: 'A rapid-fire arc gauntlet and a can-launching kick.',
+    build: buildKitModel,
+    runSpeed: 6.5,
+    jumpSpeed: 10.5,
+    maxLife: 100,
+    melee: 'kick',
+  },
   zero: {
     id: 'zero',
     name: 'Zero',
-    tagline: 'Arm buster rapid fire and a can-launching kick.',
+    tagline: 'Rapid arm-cannon fire and a can-launching kick.',
     build: buildZeroModel,
     runSpeed: 6.5,
     jumpSpeed: 10.5,

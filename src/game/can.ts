@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { CollisionWorld } from '../engine/collision';
-import { toonMesh } from '../engine/toon';
+import { model } from '../engine/models';
 import { sfx } from '../engine/audio';
 import type { Kickable } from './types';
 
@@ -22,11 +22,7 @@ export class Can implements Kickable {
 
   constructor(private world: CollisionWorld, start: THREE.Vector3) {
     this.pos.copy(start);
-    const body = toonMesh(new THREE.CylinderGeometry(RADIUS, RADIUS, HEIGHT, 16), 0xd8342c);
-    const band = toonMesh(new THREE.CylinderGeometry(RADIUS + 0.005, RADIUS + 0.005, 0.09, 16), 0xf4f4f4, { outline: false });
-    const lid = toonMesh(new THREE.CylinderGeometry(RADIUS * 0.92, RADIUS * 0.92, 0.02, 16), 0xb8bec8, { outline: false });
-    lid.position.y = HEIGHT / 2 + 0.005;
-    this.mesh.add(body, band, lid);
+    this.mesh.add(model('can'));
     this.group.add(this.mesh);
     this.mesh.position.y = HEIGHT / 2;
     this.sync();

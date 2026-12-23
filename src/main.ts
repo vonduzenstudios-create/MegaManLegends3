@@ -22,7 +22,8 @@ import { RUIN } from './game/level/layout';
 import { SPECIAL_MAX } from './game/player';
 import { CHARACTERS, type CharacterId } from './game/characters';
 import type { AnimState } from './game/playerModel';
-import { buildRollModel } from './game/rollModel';
+import { Folk } from './game/folkModel';
+import { loadCharacters, loadScenery, surroundings } from './engine/models';
 import type { Kickable, Target } from './game/types';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
@@ -36,7 +37,7 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 500);
 
 // Lighting: soft sky fill plus a sun that casts shadows around the player.
-const hemi = new THREE.HemisphereLight(0xcfe8ff, 0x6a8a4a, 1.1);
+const hemi = new THREE.HemisphereLight(0xcfe8ff, 0x8a9a6a, 1.55);
 scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff2d8, 2.2);
 sun.castShadow = true;
@@ -48,7 +49,13 @@ sun.shadow.camera.far = 140;
 sun.shadow.bias = -0.0005;
 sun.shadow.normalBias = 0.04;
 scene.add(sun, sun.target);
-const SUN_OFFSET = new THREE.Vector3(-25, 50, -18);
+const SUN_OFFSET = new THREE.Vector3(-30, 46, -14);
+/** The title camera looks the other way, so the sun swings round to match. */
+const TITLE_SUN = new THREE.Vector3(26, 40, 34);
+
+// Everything below builds straight from the Blender models, so fetch them first.
+await Promise.all([loadScenery(['crash', 'nature']), loadCharacters('kit'), loadCharacters('folk')]);
+document.getElementById('loading')?.remove();
 
 const world = new CollisionWorld();
 const level = buildLevel(scene, world);
@@ -62,9 +69,12 @@ function setEnvironment(inside: boolean) {
   scene.background = sky.background;
   scene.fog = sky.fog;
   hemi.color.set(inside ? 0x8aa0c8 : 0xcfe8ff);
-  hemi.groundColor.set(inside ? 0x2a2430 : 0x6a8a4a);
-  hemi.intensity = inside ? 0.9 : 1.1;
+  hemi.groundColor.set(inside ? 0x2a2430 : 0x8a9a6a);
+  hemi.intensity = inside ? 1.1 : 1.55;
   sun.intensity = inside ? 1.1 : 2.2;
+  surroundings.sky.value.set(inside ? 0x4f86a8 : 0x9fd4ff);
+  surroundings.ground.value.set(inside ? 0x2a2630 : 0x6f7f4c);
+  surroundings.rim.value.set(inside ? 0x7fe4ff : 0xdff1ff);
 }
 
 const effects = new Effects(scene);
@@ -98,7 +108,7 @@ const boss = new Boss(enemyCtx, ruin.arenaCenter, {
   defeated(pos) {
     bossDefeated = true;
     for (const m of minions) if (m.alive) m.die();
-    pickups.dropZenny(pos.clone().setY(pos.y + 2), 1000);
+    pickups.dropChits(pos.clone().setY(pos.y + 2), 1000);
     coreItem = buildCoreItem();
     coreItem.position.copy(pos).setY(pos.y + 1.3);
     scene.add(coreItem);
@@ -107,7 +117,7 @@ const boss = new Boss(enemyCtx, ruin.arenaCenter, {
 });
 targets.push(boss);
 
-/** The Reaverbot core: what you came down here for. */
+/** The Graven core: what you came down here for. */
 function buildCoreItem() {
   const g = new THREE.Group();
   const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.45, 0), new THREE.MeshBasicMaterial({ color: 0xffe14a }));
@@ -158,7 +168,7 @@ scene.add(can.group);
 kickables.push(can);
 
 const npcs: Npc[] = buildTownsfolk(world);
-for (const n of npcs) scene.add(n.rig.root);
+for (const n of npcs) scene.add(n.body.root);
 const kid = npcs.find((n) => n.name === 'Kid');
 
 const input = new Input(canvas);
@@ -186,7 +196,7 @@ const dialogText = $('dialog-text');
 const areaEl = $('area-name');
 const selectEl = $('select');
 const hudEl = $('hud');
-const zennyEl = $('zenny-count');
+const chitsEl = $('chits-count');
 const specialEl = $('special');
 const pipsEl = $('special-pips');
 const bossEl = $('boss');
@@ -201,13 +211,13 @@ window.addEventListener('keydown', unlockAudio);
 window.addEventListener('gamepadconnected', () => unlockAudio());
 
 // --- Title screen -------------------------------------------------------
-// Zero stands by the crash site and waves until the player starts.
-const PLAYER_ID: CharacterId = 'zero';
+// The hero stands by the crash site and looks around until the player starts.
+const PLAYER_ID: CharacterId = new URLSearchParams(location.search).get('hero') === 'zero' ? 'zero' : 'kit';
 const preview = CHARACTERS[PLAYER_ID].build();
 preview.root.position.set(level.spawn.x, world.groundHeight(level.spawn.x, level.spawn.z), level.spawn.z);
 scene.add(preview.root);
 {
-  const card = $(`card-${PLAYER_ID}`);
+  const card = $('card-hero');
   card.innerHTML = `<div class="name">${CHARACTERS[PLAYER_ID].name}</div><div class="tag">${CHARACTERS[PLAYER_ID].tagline}</div>`;
   card.classList.add('active');
   card.addEventListener('click', () => {
@@ -231,24 +241,24 @@ function startGame() {
   scene.add(player.rig.root);
   cam.yaw = level.spawnYaw;
 
-  // Roll stays behind with the ship.
+  // Bex stays behind with the ship.
   const companion = new Npc(
-    'Roll',
-    buildRollModel(),
-    ["I'll stay with the Flutter and start patching the hull.", 'If the market has an engine part, grab it! And try not to break anything.'],
+    'Bex',
+    new Folk('bex'),
+    ["I'll stay with the Marigold and start patching the hull.", 'If the market has an engine part, grab it! And try not to break anything.'],
     level.companionSpot,
     world,
     0,
     level.companionYaw,
   );
   npcs.push(companion);
-  scene.add(companion.rig.root);
+  scene.add(companion.body.root);
 
   selectEl.hidden = true;
   hudEl.hidden = false;
   openDialog(companion.name, [
-    "The Flutter's left engine is wrecked, Zero. We won't be flying anywhere today.",
-    "There's a town called Apple Market up the path to the north. See if anyone there sells parts!",
+    "The Marigold's port engine is wrecked, Kit. We won't be flying anywhere today.",
+    "There's a town called Saffron Rise up the path to the north. See if anyone there sells parts!",
   ]);
 }
 
@@ -277,7 +287,7 @@ function advanceDialog() {
 
 const RUIN_LINES = [
   "A massive stone door, carved with glowing rings. It doesn't budge an inch.",
-  'The crystal in the middle hums faintly. Maybe a few buster shots would wake it up.',
+  'The crystal in the middle hums faintly. Maybe a few arc shots would wake it up.',
 ];
 let chestOpen = false;
 function openChest() {
@@ -287,7 +297,7 @@ function openChest() {
   player.specialAmmo = SPECIAL_MAX;
   sfx.chest();
   effects.burst(ruin.chestSpot.clone().setY(ruin.chestSpot.y + 0.8), { color: 0xffe14a, count: 20, speed: 4, gravity: 0 });
-  openDialog('Got the Active Buster!', [
+  openDialog('Got the Twin Seekers!', [
     'A shoulder-mounted launcher that fires two homing missiles at once.',
     'Press Q, middle click or RB to fire. Ammo recharges over time, and lock-on picks the target.',
   ]);
@@ -380,12 +390,12 @@ function collectCore() {
   const secs = Math.floor(playTime % 60).toString().padStart(2, '0');
   showOverlay(
     'DEMO COMPLETE',
-    `You recovered the Reaverbot core!\nThat should get the Flutter flying again.\n\nZenny collected: ${pickups.zenny}   ·   Time: ${mins}:${secs}`,
+    `You recovered the Graven core!\nThat should get the Marigold flying again.\n\nChits collected: ${pickups.chits}   ·   Time: ${mins}:${secs}`,
     'Press Enter / A to keep exploring',
     false,
   );
   const companion = npcs[npcs.length - 1];
-  companion.lines.splice(0, companion.lines.length, 'You found a Reaverbot core? That thing is perfect!', "Give me a little while and we'll be back in the air.");
+  companion.lines.splice(0, companion.lines.length, 'You found a Graven core? That thing is perfect!', "Give me a little while and we'll be back in the air.");
 }
 overlayEl.addEventListener('click', () => {
   if (mode === 'gameover') retry();
@@ -401,7 +411,7 @@ function updateHud() {
   if (!player) return;
   startEl.hidden = input.pointerLocked || input.gamepadConnected || dialog !== null || mode !== 'play';
   lifeEl.style.width = `${(player.life / player.maxLife) * 100}%`;
-  zennyEl.textContent = String(pickups.zenny);
+  chitsEl.textContent = String(pickups.chits);
   specialEl.hidden = !player.hasSpecial;
   if (player.hasSpecial) pipsEl.childNodes.forEach((n, i) => (n as HTMLElement).classList.toggle('on', i < player!.specialAmmo));
   bossEl.hidden = !boss.active;
@@ -467,7 +477,7 @@ function updateSelect(state: InputState, elapsed: number) {
   preview.armR.rotation.x = THREE.MathUtils.lerp(preview.armR.rotation.x, -2.7 + Math.sin(time * 8) * 0.25, k);
   preview.armR.rotation.z = 0.3;
   preview.armL.rotation.z = 0.12;
-  // Camera looks south at Zero, who faces north toward it.
+  // Camera looks south at the hero, who faces north toward it.
   const focus = level.spawn.clone().add(new THREE.Vector3(0, 0.9, 0));
   camera.position.set(focus.x + Math.sin(time * 0.2) * 0.3, focus.y + 0.3, focus.z + 4.6);
   camera.lookAt(focus);
@@ -554,7 +564,7 @@ function updatePlay(state: InputState, elapsed: number) {
       deathTimer = 0;
       p.lockTarget = null;
       effects.explosion(p.head);
-      showOverlay('GAME OVER', 'The Reaverbots got the better of you this time.', 'Press Enter / A to try again', true);
+      showOverlay('GAME OVER', 'The Gravens got the better of you this time.', 'Press Enter / A to try again', true);
     }
   }
   if (mode === 'gameover' && rawConfirm) retry();
@@ -588,7 +598,7 @@ function updatePlay(state: InputState, elapsed: number) {
   const area = inRuin
     ? 'ANCIENT RUIN'
     : inMarket
-      ? 'APPLE MARKET'
+      ? 'SAFFRON RISE'
       : nearRuin
         ? 'RUIN ENTRANCE'
         : p.pos.z < 30
@@ -615,7 +625,7 @@ function frame(now: number) {
   if (mode === 'select') {
     updateSelect(state, elapsed);
     effects.update(elapsed);
-    sun.position.copy(level.spawn).add(SUN_OFFSET);
+    sun.position.copy(level.spawn).add(TITLE_SUN);
     sun.target.position.copy(level.spawn);
   } else updatePlay(state, elapsed);
 

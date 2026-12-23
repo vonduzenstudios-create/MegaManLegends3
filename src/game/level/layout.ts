@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { fbm, smoothstep } from '../../engine/noise';
 
-// World layout. +Z is north: the Flutter crash site is at the south end,
-// the grassy path climbs north to Apple Market, and the ruin entrance is
+// World layout. +Z is north: the Marigold crash site is at the south end,
+// the grassy path climbs north to Saffron Rise, and the ruin entrance is
 // cut into a hillside just west of the market gate.
 
 export const BOUNDS = { minX: -52, maxX: 52, minZ: -28, maxZ: 200 };

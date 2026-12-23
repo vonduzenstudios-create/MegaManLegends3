@@ -7,7 +7,7 @@ import type { Pickups } from './pickups';
 import { type EnemyShots, type Victim, touchesPlayer } from './combat';
 import type { Target } from './types';
 
-// Reaverbots: pale ancient machines with a single glowing eye.
+// Gravens: pale ancient machines with a single glowing eye.
 export const BONE = 0xe8e0cc;
 export const TRIM = 0x55505e;
 export const EYE = 0xff3a2a;
@@ -45,6 +45,7 @@ export abstract class Enemy implements Target {
     this.hp = hp;
     this.pos.copy(spawn);
     this.center.copy(spawn);
+    this.root.position.copy(spawn);
     ctx.scene.add(this.root);
   }
 
@@ -69,7 +70,7 @@ export abstract class Enemy implements Target {
     this.alive = false;
     this.ctx.effects.explosion(this.center);
     sfx.explode();
-    this.ctx.pickups.dropZenny(this.center, this.reward);
+    this.ctx.pickups.dropChits(this.center, this.reward);
     if (Math.random() < 0.3) this.ctx.pickups.dropHealth(this.center, 10);
     this.ctx.scene.remove(this.root);
   }
@@ -114,7 +115,7 @@ function eye(parent: THREE.Object3D, r: number, z: number, y = 0) {
   return lens;
 }
 
-/** A round little Reaverbot that bounds toward you in hops. */
+/** A round little Graven that bounds toward you in hops. */
 export class Hopper extends Enemy {
   readonly radius = 0.5;
   private vel = new THREE.Vector3();
@@ -240,7 +241,7 @@ export class Turret extends Enemy {
   }
 }
 
-/** A winged Reaverbot that circles overhead and dives at you. */
+/** A winged Graven that circles overhead and dives at you. */
 export class Flyer extends Enemy {
   readonly radius = 0.45;
   private wings: THREE.Object3D[] = [];

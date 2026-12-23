@@ -4,7 +4,7 @@ import { sfx } from '../engine/audio';
 import { toon } from '../engine/toon';
 import type { Effects } from './effects';
 
-type Kind = 'zenny' | 'health';
+type Kind = 'chits' | 'health';
 
 interface Pickup {
   kind: Kind;
@@ -21,8 +21,8 @@ interface Pickup {
 const gemGeo = new THREE.OctahedronGeometry(1, 0);
 const cubeGeo = new THREE.BoxGeometry(1, 1, 1);
 
-// Refractor shard sizes, small to large.
-const ZENNY_TIERS = [
+// Chit crystal sizes, small to large.
+const CHIT_TIERS = [
   { value: 200, size: 0.3, color: 0xff5a5a },
   { value: 50, size: 0.22, color: 0x5ab0ff },
   { value: 10, size: 0.15, color: 0x7cff6a },
@@ -34,9 +34,9 @@ export interface Collector {
   readonly maxLife: number;
 }
 
-/** Zenny crystals and life energy dropped by Reaverbots. */
+/** Chit crystals and life energy dropped by Gravens. */
 export class Pickups {
-  zenny = 0;
+  chits = 0;
   private items: Pickup[] = [];
 
   constructor(
@@ -45,13 +45,13 @@ export class Pickups {
     private effects: Effects,
   ) {}
 
-  /** Burst a total amount of zenny into the biggest shards that fit. */
-  dropZenny(pos: THREE.Vector3, total: number) {
+  /** Burst a total amount of chits into the biggest shards that fit. */
+  dropChits(pos: THREE.Vector3, total: number) {
     let left = total;
-    for (const tier of ZENNY_TIERS) {
+    for (const tier of CHIT_TIERS) {
       while (left >= tier.value) {
         left -= tier.value;
-        this.spawn('zenny', tier.value, pos, tier.size, tier.color);
+        this.spawn('chits', tier.value, pos, tier.size, tier.color);
       }
     }
   }
@@ -62,9 +62,9 @@ export class Pickups {
   }
 
   private spawn(kind: Kind, amount: number, pos: THREE.Vector3, size: number, color: number, permanent = false) {
-    const mesh = new THREE.Mesh(kind === 'zenny' ? gemGeo : cubeGeo, toon(color, { emissive: color }));
+    const mesh = new THREE.Mesh(kind === 'chits' ? gemGeo : cubeGeo, toon(color, { emissive: color }));
     (mesh.material as THREE.MeshToonMaterial).emissiveIntensity = 0.5;
-    mesh.scale.set(size, kind === 'zenny' ? size * 1.5 : size, size);
+    mesh.scale.set(size, kind === 'chits' ? size * 1.5 : size, size);
     mesh.position.copy(pos);
     this.scene.add(mesh);
     const a = Math.random() * Math.PI * 2;
@@ -109,13 +109,13 @@ export class Pickups {
         const chest = who.pos.clone().setY(who.pos.y + 0.7);
         const d = chest.distanceTo(m.position);
         // Shards drift toward you when close.
-        if (d < 2.2 && p.kind === 'zenny') m.position.lerp(chest, Math.min(1, dt * 8));
+        if (d < 2.2 && p.kind === 'chits') m.position.lerp(chest, Math.min(1, dt * 8));
         if (d < 0.9) collected = true;
       }
       if (collected && who) {
-        if (p.kind === 'zenny') {
-          this.zenny += p.amount;
-          sfx.zenny();
+        if (p.kind === 'chits') {
+          this.chits += p.amount;
+          sfx.chits();
         } else {
           who.life = Math.min(who.maxLife, who.life + p.amount);
           sfx.heal();

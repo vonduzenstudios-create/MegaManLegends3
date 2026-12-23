@@ -43,7 +43,7 @@ export class CameraRig {
     const cp = Math.cos(this.pitch);
     const back = new THREE.Vector3(-Math.sin(this.yaw) * cp, Math.sin(this.pitch), -Math.cos(this.yaw) * cp);
 
-    // Pull in when a wall is between the camera and Mega Man.
+    // Pull in when a wall is between the camera and the hero.
     let hit = this.world.raycast(this.pivot, back, DISTANCE);
     for (const o of this.obstacles) {
       if (o.active === false) continue;

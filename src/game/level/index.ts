@@ -2,19 +2,19 @@ import * as THREE from 'three';
 import type { Box, CollisionWorld } from '../../engine/collision';
 import { batchStatic } from '../../engine/staticBatch';
 import { mulberry32 } from '../../engine/noise';
-import { toonMesh } from '../../engine/toon';
+import { model } from '../../engine/models';
 import { BOUNDS, CRASH, MARKET, MARKET_HEIGHT, PATH_SAMPLES, RUIN, SPAWN, terrainHeight } from './layout';
 import { buildGroundCover, buildTerrain, openGround } from './terrain';
-import { buildFlutter, buildSupportCar } from './flutter';
 import { buildMarket, FOUNTAIN_RADIUS, PLAZA_HALF, textTexture } from './market';
 import { buildRuinEntrance } from './ruin';
-import { fence, rock, signpost, tree } from './props';
+import { fence } from './props';
+import { buildSky } from './sky';
 
 export interface Level {
   spawn: THREE.Vector3;
   spawnYaw: number;
   canStart: THREE.Vector3;
-  /** Where the character you didn't pick waits, by the support car. */
+  /** Where Bex waits, by the buggy. */
   companionSpot: THREE.Vector3;
   companionYaw: number;
   smokePoints: THREE.Vector3[];
@@ -32,25 +32,9 @@ export interface Level {
   inFountain(p: THREE.Vector3): boolean;
 }
 
-function skyTexture() {
-  const canvas = document.createElement('canvas');
-  canvas.width = 2;
-  canvas.height = 256;
-  const g = canvas.getContext('2d')!;
-  const grad = g.createLinearGradient(0, 0, 0, 256);
-  grad.addColorStop(0, '#2f82e0');
-  grad.addColorStop(0.5, '#86c4ff');
-  grad.addColorStop(1, '#e2f4ff');
-  g.fillStyle = grad;
-  g.fillRect(0, 0, 2, 256);
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
 export function buildLevel(scene: THREE.Scene, world: CollisionWorld): Level {
-  scene.background = skyTexture();
-  scene.fog = new THREE.Fog(0xcfe9ff, 70, 190);
+  scene.background = buildSky();
+  scene.fog = new THREE.Fog(0xcfe9ff, 60, 210);
   world.groundHeight = terrainHeight;
 
   const rand = mulberry32(2026);
@@ -59,7 +43,8 @@ export function buildLevel(scene: THREE.Scene, world: CollisionWorld): Level {
     world.addBox(new THREE.Vector3(x, y + h / 2, z), new THREE.Vector3(w, h, d));
 
   scene.add(buildTerrain());
-  scene.add(buildGroundCover());
+  const cover = buildGroundCover();
+  scene.add(cover.group);
 
   // Invisible walls at the edge of the map (the ridges already discourage it).
   collide(BOUNDS.minX, -20, (BOUNDS.minZ + BOUNDS.maxZ) / 2, 1, 80, BOUNDS.maxZ - BOUNDS.minZ);
@@ -68,7 +53,8 @@ export function buildLevel(scene: THREE.Scene, world: CollisionWorld): Level {
   collide(0, -20, BOUNDS.maxZ, BOUNDS.maxX - BOUNDS.minX, 80, 1);
 
   // --- Crash site --------------------------------------------------------
-  const { ship, smoke } = buildFlutter();
+  // The Marigold is about 22 units long with its nose along local +Z.
+  const ship = model('airship');
   const shipBase = new THREE.Vector3(CRASH.x - 8, terrainHeight(CRASH.x - 8, CRASH.y - 2) - 0.9, CRASH.y - 2);
   ship.position.copy(shipBase);
   ship.rotation.set(0.1, 0.55, -0.12, 'YXZ');
@@ -84,7 +70,7 @@ export function buildLevel(scene: THREE.Scene, world: CollisionWorld): Level {
     const p = ship.localToWorld(new THREE.Vector3(s * 7.6, 1.6, -1.6));
     collide(p.x, p.y - 2, p.z, 2.4, 3.2, 2.4);
   }
-  const smokePoints = smoke.map((p) => ship.localToWorld(p.clone()));
+  const smokePoints = [new THREE.Vector3(-7.6, 2.4, -1.5), new THREE.Vector3(-7.3, 2.2, -2.8)].map((p) => ship.localToWorld(p));
 
   // Debris thrown from the crash.
   for (let i = 0; i < 9; i++) {
@@ -93,14 +79,14 @@ export function buildLevel(scene: THREE.Scene, world: CollisionWorld): Level {
     const x = CRASH.x - 6 + Math.cos(a) * r;
     const z = CRASH.y - 2 + Math.sin(a) * r * 0.7;
     if (Math.hypot(x - SPAWN.x, z - SPAWN.z) < 4) continue;
-    const s = 0.4 + rand() * 0.7;
-    const panel = toonMesh(new THREE.BoxGeometry(s * 1.6, s * 0.2, s), rand() < 0.6 ? 0xf1e9d6 : 0xc8402c);
-    panel.position.set(x, terrainHeight(x, z) + s * 0.1, z);
-    panel.rotation.set(rand() * 0.6, rand() * 3, rand() * 0.5);
+    const panel = model(`debris${i % 3}`);
+    panel.position.set(x, terrainHeight(x, z) - 0.03, z);
+    panel.scale.setScalar(0.7 + rand() * 0.5);
+    panel.rotation.set((rand() - 0.5) * 0.25, rand() * 6, (rand() - 0.5) * 0.25);
     statics.add(panel);
   }
 
-  const car = buildSupportCar();
+  const car = model('buggy');
   const carPos = new THREE.Vector3(CRASH.x + 9, 0, CRASH.y + 1);
   carPos.y = terrainHeight(carPos.x, carPos.z);
   car.position.copy(carPos);
@@ -108,15 +94,15 @@ export function buildLevel(scene: THREE.Scene, world: CollisionWorld): Level {
   statics.add(car);
   collide(carPos.x, carPos.y, carPos.z, 3.2, 2.4, 4.4);
 
-  const sign = signpost();
+  const sign = model('sign');
   const signPos = new THREE.Vector3(SPAWN.x + 3.5, 0, SPAWN.z + 4);
   sign.position.set(signPos.x, terrainHeight(signPos.x, signPos.z), signPos.z);
   sign.rotation.y = Math.PI + 0.3;
   const signFace = new THREE.Mesh(
     new THREE.PlaneGeometry(1.1, 0.4),
-    new THREE.MeshBasicMaterial({ map: textTexture('MARKET  ↑', '#b07a46', '#3a2a1a', 256, 90) }),
+    new THREE.MeshBasicMaterial({ map: textTexture('MARKET  ↑', '#9a6238', '#fff0cf', 256, 90, false) }),
   );
-  signFace.position.set(0, 1.45, -0.05);
+  signFace.position.set(-0.02, 1.42, -0.145);
   signFace.rotation.y = Math.PI;
   sign.add(signFace);
   statics.add(sign);
@@ -130,7 +116,11 @@ export function buildLevel(scene: THREE.Scene, world: CollisionWorld): Level {
     const z = BOUNDS.minZ + 4 + rand() * (BOUNDS.maxZ - BOUNDS.minZ - 8);
     if (!openGround(x, z, 3) || !ruinClear(x, z)) continue;
     const s = 0.8 + rand() * 0.7;
-    const t = tree(s, Math.floor(rand() * 2));
+    // Broadleaf woods down south, conifers on high ground, saffron trees near town.
+    const roll = rand();
+    const kind = z > 95 && roll < 0.55 ? 2 : roll < 0.7 - z * 0.002 ? (roll * 40) % 2 | 0 : 3 + ((roll * 40) % 2 | 0);
+    const t = model(`tree${kind}`);
+    t.scale.setScalar(s);
     const y = terrainHeight(x, z);
     t.position.set(x, y - 0.1, z);
     t.rotation.y = rand() * Math.PI * 2;
@@ -144,13 +134,28 @@ export function buildLevel(scene: THREE.Scene, world: CollisionWorld): Level {
     const z = BOUNDS.minZ + 4 + rand() * (BOUNDS.maxZ - BOUNDS.minZ - 8);
     if (!openGround(x, z, 1)) continue;
     const s = 0.4 + rand() * 1.3;
-    const r = rock(s, rand() < 0.5 ? 0xa8a090 : 0x9a9488);
+    const r = model(`rock${Math.floor(rand() * 3)}`);
+    r.scale.setScalar(s * 0.95);
     const y = terrainHeight(x, z);
     r.position.set(x, y - s * 0.15, z);
     r.rotation.y = rand() * Math.PI * 2;
     statics.add(r);
     if (s > 0.8) collide(x, y - 1, z, s * 1.4, s * 0.6 + 1, s * 1.4);
     rocks++;
+  }
+
+  // Undergrowth you can run straight through.
+  for (let n = 0, tries = 0; n < 150 && tries < 4000; tries++) {
+    const x = BOUNDS.minX + 5 + rand() * (BOUNDS.maxX - BOUNDS.minX - 10);
+    const z = BOUNDS.minZ + 5 + rand() * (BOUNDS.maxZ - BOUNDS.minZ - 10);
+    if (!openGround(x, z, 0.4) || !ruinClear(x, z)) continue;
+    const roll = rand();
+    const b = model(roll < 0.4 ? 'fern' : roll < 0.65 ? 'bush0' : roll < 0.94 ? 'bush1' : 'log');
+    b.position.set(x, terrainHeight(x, z) - 0.05, z);
+    b.rotation.y = rand() * Math.PI * 2;
+    b.scale.setScalar(0.8 + rand() * 0.6);
+    statics.add(b);
+    n++;
   }
 
   // Fences line the last stretch of path before the market.
@@ -170,7 +175,7 @@ export function buildLevel(scene: THREE.Scene, world: CollisionWorld): Level {
     }
   }
 
-  // --- Apple Market and the ruin -----------------------------------------
+  // --- Saffron Rise and the ruin -----------------------------------------
   const market = buildMarket(world);
   statics.add(market.scenery);
   const ruin = buildRuinEntrance(world);
@@ -181,7 +186,7 @@ export function buildLevel(scene: THREE.Scene, world: CollisionWorld): Level {
   const ruinGlow = [ruin.ring, ruin.core];
 
   // Bake all other static scenery down to a handful of draw calls.
-  scene.add(batchStatic(statics));
+  scene.add(batchStatic(statics, 32));
   scene.add(market.water, market.spray.group);
 
   const fountainCenter = market.fountainCenter;
@@ -197,6 +202,7 @@ export function buildLevel(scene: THREE.Scene, world: CollisionWorld): Level {
     fountainCenter,
     update(dt, time) {
       market.spray.update(dt, time);
+      cover.wind.value = time;
       const pulse = 0.6 + Math.sin(time * 2.5) * 0.4;
       for (const g of ruinGlow) {
         (g.material as THREE.MeshToonMaterial).emissiveIntensity = 0.5 + pulse;

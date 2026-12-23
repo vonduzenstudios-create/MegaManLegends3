@@ -5,7 +5,7 @@ import { BONE, EYE, TRIM, type EnemyContext } from './enemies';
 import type { Victim } from './combat';
 import type { Target } from './types';
 
-export const BOSS_NAME = 'COLOSSUS REAVERBOT';
+export const BOSS_NAME = 'COLOSSUS GRAVEN';
 const MAX_HP = 150;
 const BODY_Y = 3.4;
 const RADIUS = 2.4;
@@ -21,7 +21,7 @@ export interface BossHooks {
 }
 
 /**
- * A giant four-legged Reaverbot guarding the ruin's core.
+ * A giant four-legged Graven guarding the ruin's core.
  *  Phase 1: stomps that send shockwaves along the floor, cannon volleys.
  *  Phase 2: faster; summons hoppers and charges (stuns itself on walls).
  *  Phase 3: armour blown off, glyphs turn red, sweeping eye laser.

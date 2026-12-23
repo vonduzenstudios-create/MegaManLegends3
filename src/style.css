@@ -235,7 +235,7 @@ body {
   opacity: 0.85;
 }
 
-#zenny {
+#chits {
   position: absolute;
   right: 28px;
   top: 20px;
@@ -244,7 +244,7 @@ body {
   letter-spacing: 0.04em;
 }
 
-#zenny .z {
+#chits .z {
   color: #7cff6a;
 }
 
@@ -354,4 +354,16 @@ body {
   background: #000;
   opacity: 0;
   pointer-events: none;
+}
+
+#loading {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: #14303a;
+  color: #ffe3a8;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
 }

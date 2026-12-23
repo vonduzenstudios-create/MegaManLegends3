@@ -42,7 +42,7 @@ const orbGeo = new THREE.SphereGeometry(1, 12, 8);
 const ringGeo = new THREE.RingGeometry(0.85, 1, 48);
 ringGeo.rotateX(-Math.PI / 2);
 
-/** Reaverbot energy shots and ground shockwaves that hurt the player. */
+/** Graven energy shots and ground shockwaves that hurt the player. */
 export class EnemyShots {
   private orbs: Orb[] = [];
   private waves: Wave[] = [];

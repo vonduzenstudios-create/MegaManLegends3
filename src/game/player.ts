@@ -43,7 +43,7 @@ export class Player {
   life: number;
   readonly maxLife: number;
   lockTarget: Target | null = null;
-  /** Active Buster: unlocked from the chest in the ruin. */
+  /** Twin Seekers: unlocked from the chest in the ruin. */
   hasSpecial = false;
   specialAmmo = SPECIAL_MAX;
   private specialCharge = 0;
@@ -180,7 +180,7 @@ export class Player {
     }
     if (faceYaw !== null && !kicking) this.yaw = turnToward(this.yaw, faceYaw, TURN_SPEED * dt);
 
-    // --- Buster ---
+    // --- Arc gauntlet ---
     this.fireCooldown -= dt;
     this.aimTimer -= dt;
     if (input.fire) this.aimTimer = 0.5;
@@ -189,7 +189,7 @@ export class Player {
     const flat = Math.hypot(aimGoal.x - this.pos.x, aimGoal.z - this.pos.z);
     this.aimPitch = Math.atan2(aimGoal.y - (this.pos.y + 1.1), Math.max(flat, 0.5));
 
-    // --- Active Buster ---
+    // --- Twin Seekers ---
     if (this.hasSpecial && this.specialAmmo < SPECIAL_MAX) {
       this.specialCharge += dt;
       if (this.specialCharge >= SPECIAL_RECHARGE) {
@@ -355,7 +355,7 @@ export class Player {
       armL = -0.5 * swing;
     }
 
-    // Buster arm points at the target while aiming.
+    // Gauntlet arm points at the target while aiming.
     const aiming = (this.aimTimer > 0 || this.lockTarget !== null) && this.kickTimer <= 0;
     if (aiming) {
       armL = -Math.PI / 2 - this.aimPitch;
@@ -367,12 +367,6 @@ export class Player {
       lean = -0.4;
       armL = armR = -0.8;
     }
-    if (r.ponytail) {
-      // Hair streams out behind with speed and bounces with the run.
-      const target = -0.2 - run * 0.7 - (this.grounded ? 0 : 0.4) + Math.sin(this.runPhase * 2) * 0.12 * run;
-      r.ponytail.rotation.x = lerp(r.ponytail.rotation.x, -target - 0.3, Math.min(1, dt * 10));
-    }
-
     const k = Math.min(1, dt * 18);
     r.legL.rotation.x = lerp(r.legL.rotation.x, legL, k);
     r.legR.rotation.x = lerp(r.legR.rotation.x, legR, k);

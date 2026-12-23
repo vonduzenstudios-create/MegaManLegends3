@@ -1,7 +1,7 @@
 import type { Recording, Song } from '../engine/music';
 
 /**
- * Apple Market's theme: Matthew's own recording (public/music/market.mp3).
+ * Saffron Rise's theme: Matthew's own recording (public/music/market.mp3).
  * The loop skips the silence at either end of the file.
  */
 export const marketTheme: Recording = {

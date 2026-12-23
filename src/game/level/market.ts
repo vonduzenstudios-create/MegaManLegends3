@@ -40,7 +40,7 @@ const SHOPS: ShopSpec[] = [
 const FACE_YAW = { s: Math.PI, n: 0, e: Math.PI / 2, w: -Math.PI / 2 };
 const DEPTH = 5;
 
-export function textTexture(text: string, bg: string, fg: string, w = 256, h = 64) {
+export function textTexture(text: string, bg: string, fg: string, w = 256, h = 64, frame = true) {
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
@@ -49,7 +49,7 @@ export function textTexture(text: string, bg: string, fg: string, w = 256, h = 6
   g.fillRect(0, 0, w, h);
   g.strokeStyle = fg;
   g.lineWidth = 6;
-  g.strokeRect(5, 5, w - 10, h - 10);
+  if (frame) g.strokeRect(5, 5, w - 10, h - 10);
   g.fillStyle = fg;
   g.font = `bold ${Math.floor(h * 0.55)}px "Trebuchet MS", system-ui, sans-serif`;
   g.textAlign = 'center';
@@ -226,7 +226,7 @@ export class FountainSpray {
   }
 }
 
-/** Builds Apple Market around the plaza centre and registers its colliders. */
+/** Builds Saffron Rise around the plaza centre and registers its colliders. */
 export function buildMarket(world: CollisionWorld) {
   const scenery = new THREE.Group();
   const H = MARKET_HEIGHT;

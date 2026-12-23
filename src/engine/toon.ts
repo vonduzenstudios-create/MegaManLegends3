@@ -1,16 +1,6 @@
 import * as THREE from 'three';
+import { celRamp } from './models';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-
-// Three-band lighting ramp used by every toon material.
-const gradientMap = (() => {
-  const data = new Uint8Array([90, 170, 255]);
-  const tex = new THREE.DataTexture(data, data.length, 1, THREE.RedFormat);
-  tex.minFilter = THREE.NearestFilter;
-  tex.magFilter = THREE.NearestFilter;
-  tex.generateMipmaps = false;
-  tex.needsUpdate = true;
-  return tex;
-})();
 
 const materialCache = new Map<string, THREE.MeshToonMaterial>();
 
@@ -18,7 +8,7 @@ export function toon(color: THREE.ColorRepresentation, opts: { emissive?: THREE.
   const key = `${new THREE.Color(color).getHexString()}|${opts.emissive ?? ''}`;
   let mat = materialCache.get(key);
   if (!mat) {
-    mat = new THREE.MeshToonMaterial({ color, gradientMap });
+    mat = new THREE.MeshToonMaterial({ color, gradientMap: celRamp });
     if (opts.emissive !== undefined) mat.emissive = new THREE.Color(opts.emissive);
     materialCache.set(key, mat);
   }
@@ -80,5 +70,5 @@ export function toonMesh(
 
 /** A toon material with a texture, for tiled floors and walls. */
 export function toonTextured(map: THREE.Texture, color: THREE.ColorRepresentation = 0xffffff) {
-  return new THREE.MeshToonMaterial({ color, map, gradientMap });
+  return new THREE.MeshToonMaterial({ color, map, gradientMap: celRamp });
 }

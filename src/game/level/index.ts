@@ -21,8 +21,7 @@ export interface Level {
   ruinDoorFront: THREE.Vector3;
   ruinDoor: {
     door: THREE.Group;
-    ring: THREE.Mesh;
-    core: THREE.Mesh;
+    core: THREE.Object3D;
     dark: THREE.Mesh;
     collider: Box;
   };
@@ -183,7 +182,6 @@ export function buildLevel(scene: THREE.Scene, world: CollisionWorld): Level {
 
   // The ruin door moves and its emblem pulses, so it stays out of the batch.
   scene.add(ruin.door, ruin.dark);
-  const ruinGlow = [ruin.ring, ruin.core];
 
   // Bake all other static scenery down to a handful of draw calls.
   scene.add(batchStatic(statics, 32));
@@ -198,16 +196,15 @@ export function buildLevel(scene: THREE.Scene, world: CollisionWorld): Level {
     companionYaw: -2.4,
     smokePoints,
     ruinDoorFront: ruin.doorFront,
-    ruinDoor: { door: ruin.door, ring: ruin.ring, core: ruin.core, dark: ruin.dark, collider: ruin.doorBox },
+    ruinDoor: { door: ruin.door, core: ruin.core, dark: ruin.dark, collider: ruin.doorBox },
     fountainCenter,
     update(dt, time) {
       market.spray.update(dt, time);
       cover.wind.value = time;
-      const pulse = 0.6 + Math.sin(time * 2.5) * 0.4;
-      for (const g of ruinGlow) {
-        (g.material as THREE.MeshToonMaterial).emissiveIntensity = 0.5 + pulse;
-        if (g === ruin.core) g.rotateX(dt * 1.5);
-      }
+      const pulse = 0.85 + Math.sin(time * 2.5) * 0.2;
+      for (const m of ruin.emblem) m.color.setScalar(pulse);
+      ruin.core.rotateY(dt * 1.5);
+      ruin.ring.rotateZ(dt * 0.25);
     },
     inMarket(p) {
       return Math.abs(p.x - MARKET.x) < PLAZA_HALF + 6 && p.z > MARKET.y - PLAZA_HALF - 8 && p.z < MARKET.y + PLAZA_HALF + 6;

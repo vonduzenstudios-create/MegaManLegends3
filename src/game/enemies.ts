@@ -1,16 +1,11 @@
 import * as THREE from 'three';
 import type { CollisionWorld } from '../engine/collision';
 import { sfx } from '../engine/audio';
-import { toonMesh } from '../engine/toon';
+import { model } from '../engine/models';
 import type { Effects } from './effects';
 import type { Pickups } from './pickups';
 import { type EnemyShots, type Victim, touchesPlayer } from './combat';
 import type { Target } from './types';
-
-// Gravens: pale ancient machines with a single glowing eye.
-export const BONE = 0xe8e0cc;
-export const TRIM = 0x55505e;
-export const EYE = 0xff3a2a;
 
 export interface EnemyContext {
   scene: THREE.Scene;
@@ -104,43 +99,21 @@ export abstract class Enemy implements Target {
   }
 }
 
-function eye(parent: THREE.Object3D, r: number, z: number, y = 0) {
-  const socket = toonMesh(new THREE.CylinderGeometry(r * 1.35, r * 1.35, 0.08, 16), TRIM, { outline: false });
-  socket.rotation.x = Math.PI / 2;
-  socket.position.set(0, y, z);
-  const lens = toonMesh(new THREE.SphereGeometry(r, 14, 10), EYE, { emissive: 0xc01810, outline: false });
-  lens.scale.z = 0.5;
-  lens.position.set(0, y, z + 0.04);
-  parent.add(socket, lens);
-  return lens;
-}
-
-/** A round little Graven that bounds toward you in hops. */
+/** Urnling: a burial urn on brass hooves that bounds toward you in hops. */
 export class Hopper extends Enemy {
   readonly radius = 0.5;
   private vel = new THREE.Vector3();
   private grounded = true;
   private hopTimer = 0.6 + Math.random();
-  private body: THREE.Group;
+  private body = new THREE.Group();
+  private lid = model('urnling_lid');
 
   constructor(ctx: EnemyContext, spawn: THREE.Vector3) {
     super(ctx, spawn, 3, 30);
     this.contact = 10;
-    this.body = new THREE.Group();
     this.body.position.y = 0.5;
-    const shell = toonMesh(new THREE.SphereGeometry(0.45, 16, 12), BONE);
-    shell.scale.y = 0.85;
-    const band = toonMesh(new THREE.TorusGeometry(0.44, 0.05, 6, 24), TRIM, { outline: false });
-    band.rotation.x = Math.PI / 2;
-    const fin = toonMesh(new THREE.BoxGeometry(0.08, 0.3, 0.4), TRIM);
-    fin.position.set(0, 0.42, -0.05);
-    this.body.add(shell, band, fin);
-    eye(this.body, 0.14, 0.4, 0.05);
-    for (const s of [-1, 1]) {
-      const foot = toonMesh(new THREE.BoxGeometry(0.2, 0.14, 0.34), TRIM);
-      foot.position.set(s * 0.24, -0.42, 0.05);
-      this.body.add(foot);
-    }
+    this.lid.position.y = 0.3;
+    this.body.add(model('urnling'), this.lid);
     this.root.add(this.body);
   }
 
@@ -172,11 +145,15 @@ export class Hopper extends Enemy {
     // Squash and stretch.
     const s = this.grounded ? 1 - Math.max(0, 0.3 - this.hopTimer) * 0.8 : 1 + Math.min(0.2, Math.abs(this.vel.y) * 0.03);
     this.body.scale.set(1 / Math.sqrt(s), s, 1 / Math.sqrt(s));
+    // The lid lifts on the way down and rattles before each hop.
+    const lift = this.grounded ? (this.awake ? Math.abs(Math.sin(this.hopTimer * 24)) * 0.025 : 0) : 0.03 + Math.max(0, -this.vel.y) * 0.02;
+    this.lid.position.y += (0.3 + lift - this.lid.position.y) * Math.min(1, dt * 18);
+    this.lid.rotation.z = (this.lid.position.y - 0.3) * 1.4;
     this.center.set(this.pos.x, this.pos.y + 0.5, this.pos.z);
   }
 }
 
-/** A stone sentry rooted to the floor that fires bursts of energy shots. */
+/** Lantern totem: rooted to the floor, it fires bursts of energy shots. */
 export class Turret extends Enemy {
   readonly radius = 0.7;
   private head: THREE.Group;
@@ -188,19 +165,9 @@ export class Turret extends Enemy {
   constructor(ctx: EnemyContext, spawn: THREE.Vector3) {
     super(ctx, spawn, 6, 60);
     this.contact = 6;
-    const base = toonMesh(new THREE.CylinderGeometry(0.6, 0.8, 1.2, 8), TRIM);
-    base.position.y = 0.6;
-    const column = toonMesh(new THREE.CylinderGeometry(0.42, 0.5, 0.8, 8), BONE);
-    column.position.y = 1.5;
-    this.head = new THREE.Group();
+    this.head = model('totem_head');
     this.head.position.y = 2.25;
-    const dome = toonMesh(new THREE.SphereGeometry(0.62, 16, 12), BONE);
-    dome.scale.y = 0.8;
-    const brow = toonMesh(new THREE.BoxGeometry(1.0, 0.16, 0.5), TRIM);
-    brow.position.set(0, 0.3, 0.3);
-    this.head.add(dome, brow);
-    eye(this.head, 0.22, 0.52, 0);
-    this.root.add(base, column, this.head);
+    this.root.add(model('totem_base'), this.head);
     this.root.position.copy(this.pos);
     ctx.world.addBox(spawn.clone().setY(spawn.y + 0.9), new THREE.Vector3(1.2, 1.8, 1.2));
     this.center.set(this.pos.x, this.pos.y + 2.2, this.pos.z);
@@ -209,8 +176,9 @@ export class Turret extends Enemy {
   die() {
     super.die();
     // Leave the broken base behind.
-    const stump = toonMesh(new THREE.CylinderGeometry(0.6, 0.8, 1.2, 8), TRIM);
-    stump.position.copy(this.pos).setY(this.pos.y + 0.6);
+    const stump = model('totem_stump');
+    stump.position.copy(this.pos);
+    stump.rotation.y = this.yaw;
     this.ctx.scene.add(stump);
   }
 
@@ -235,13 +203,13 @@ export class Turret extends Enemy {
         sfx.enemyShot();
       }
     }
-    // The eye swells before a burst.
+    // The lantern swells before a burst.
     const s = 1 + Math.max(0, 0.5 - this.cooldown) * 0.5;
     this.head.scale.setScalar(s);
   }
 }
 
-/** A winged Graven that circles overhead and dives at you. */
+/** Mothmask: a winged funeral mask that circles overhead and dives at you. */
 export class Flyer extends Enemy {
   readonly radius = 0.45;
   private wings: THREE.Object3D[] = [];
@@ -256,22 +224,15 @@ export class Flyer extends Enemy {
     super(ctx, spawn.clone().setY(spawn.y + 2.6), 2, 20);
     this.home = this.pos.clone();
     this.contact = 8;
-    const core = toonMesh(new THREE.SphereGeometry(0.32, 14, 10), BONE);
-    const ridge = toonMesh(new THREE.ConeGeometry(0.16, 0.4, 6), TRIM);
-    ridge.rotation.x = -Math.PI / 2;
-    ridge.position.set(0, 0, -0.35);
-    this.root.add(core, ridge);
-    eye(this.root, 0.12, 0.3);
-    for (const s of [-1, 1]) {
-      const pivot = new THREE.Group();
-      pivot.position.x = s * 0.25;
-      const wing = toonMesh(new THREE.BoxGeometry(0.75, 0.04, 0.42), TRIM);
-      wing.position.x = s * 0.4;
-      const tip = toonMesh(new THREE.BoxGeometry(0.3, 0.04, 0.25), BONE);
-      tip.position.x = s * 0.85;
-      pivot.add(wing, tip);
-      this.root.add(pivot);
-      this.wings.push(pivot);
+    this.root.add(model('mothmask'));
+    for (const [side, x] of [
+      ['r', -0.25],
+      ['l', 0.25],
+    ] as const) {
+      const wing = model(`mothmask_wing_${side}`);
+      wing.position.x = x;
+      this.root.add(wing);
+      this.wings.push(wing);
     }
   }
 

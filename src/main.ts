@@ -23,7 +23,7 @@ import { SPECIAL_MAX } from './game/player';
 import { CHARACTERS, type CharacterId } from './game/characters';
 import type { AnimState } from './game/playerModel';
 import { Folk } from './game/folkModel';
-import { loadCharacters, loadScenery, surroundings } from './engine/models';
+import { loadCharacters, loadScenery, model, surroundings } from './engine/models';
 import type { Kickable, Target } from './game/types';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
@@ -49,12 +49,12 @@ sun.shadow.camera.far = 140;
 sun.shadow.bias = -0.0005;
 sun.shadow.normalBias = 0.04;
 scene.add(sun, sun.target);
-const SUN_OFFSET = new THREE.Vector3(-30, 46, -14);
+const SUN_OFFSET = new THREE.Vector3(30, 46, -14);
 /** The title camera looks the other way, so the sun swings round to match. */
 const TITLE_SUN = new THREE.Vector3(26, 40, 34);
 
 // Everything below builds straight from the Blender models, so fetch them first.
-await Promise.all([loadScenery(['crash', 'nature', 'town']), loadCharacters('kit'), loadCharacters('folk')]);
+await Promise.all([loadScenery(['crash', 'nature', 'town', 'ruin', 'gravens', 'items']), loadCharacters('kit'), loadCharacters('folk')]);
 document.getElementById('loading')?.remove();
 
 const world = new CollisionWorld();
@@ -70,8 +70,8 @@ function setEnvironment(inside: boolean) {
   scene.fog = sky.fog;
   hemi.color.set(inside ? 0x8aa0c8 : 0xcfe8ff);
   hemi.groundColor.set(inside ? 0x2a2430 : 0x8a9a6a);
-  hemi.intensity = inside ? 1.1 : 1.55;
-  sun.intensity = inside ? 1.1 : 2.2;
+  hemi.intensity = inside ? 1.7 : 1.55;
+  sun.intensity = inside ? 1.5 : 2.2;
   surroundings.sky.value.set(inside ? 0x4f86a8 : 0x9fd4ff);
   surroundings.ground.value.set(inside ? 0x2a2630 : 0x6f7f4c);
   surroundings.rim.value.set(inside ? 0x7fe4ff : 0xdff1ff);
@@ -120,14 +120,11 @@ targets.push(boss);
 /** The Graven core: what you came down here for. */
 function buildCoreItem() {
   const g = new THREE.Group();
-  const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.45, 0), new THREE.MeshBasicMaterial({ color: 0xffe14a }));
-  gem.scale.y = 1.5;
   const halo = new THREE.Mesh(
-    new THREE.SphereGeometry(0.9, 16, 12),
-    new THREE.MeshBasicMaterial({ color: 0xfff2a0, transparent: true, opacity: 0.25, depthWrite: false }),
+    new THREE.SphereGeometry(1, 24, 16),
+    new THREE.MeshBasicMaterial({ color: 0xfff2a0, transparent: true, opacity: 0.2, depthWrite: false }),
   );
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.05, 6, 32), new THREE.MeshBasicMaterial({ color: 0x5ae0ff }));
-  g.add(gem, halo, ring);
+  g.add(model('graven_core'), model('graven_cage'), halo);
   return g;
 }
 

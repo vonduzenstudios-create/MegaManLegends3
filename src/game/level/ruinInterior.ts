@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import type { Box, CollisionWorld } from '../../engine/collision';
 import { batchStatic } from '../../engine/staticBatch';
 import { mulberry32 } from '../../engine/noise';
-import { toonMesh, toonTextured } from '../../engine/toon';
+import { model } from '../../engine/models';
+import { ruinFloorMaterial } from './paving';
 
 /**
  * The ruin interior lives in the same scene, far east of the overworld, so
@@ -11,12 +12,6 @@ import { toonMesh, toonTextured } from '../../engine/toon';
  * running north (+Z) from the entrance to the boss arena.
  */
 export const ORIGIN = new THREE.Vector3(1000, 0, 0);
-
-const WALL = 0xb2aa9a;
-const WALL_DARK = 0x7e786e;
-const CEILING = 0x34303a;
-const GLOW = 0x5ae0ff;
-const GLOW_EMISSIVE = 0x2a9ac0;
 
 interface Opening {
   from: number;
@@ -60,35 +55,6 @@ const ARENA_PILLARS: [number, number][] = [
   [11, 107],
 ];
 
-function tileTexture() {
-  const c = document.createElement('canvas');
-  c.width = c.height = 128;
-  const g = c.getContext('2d')!;
-  g.fillStyle = '#4a4650';
-  g.fillRect(0, 0, 128, 128);
-  const rand = mulberry32(7);
-  for (let y = 0; y < 2; y++) {
-    for (let x = 0; x < 2; x++) {
-      const v = 120 + Math.floor(rand() * 26);
-      g.fillStyle = `rgb(${v}, ${v - 6}, ${v - 16})`;
-      g.fillRect(x * 64 + 3, y * 64 + 3, 58, 58);
-      // A faint carved glyph on some tiles.
-      if (rand() < 0.5) {
-        g.strokeStyle = 'rgba(70, 90, 110, 0.5)';
-        g.lineWidth = 3;
-        g.beginPath();
-        g.arc(x * 64 + 32, y * 64 + 32, 12, 0, Math.PI * 2);
-        g.stroke();
-      }
-    }
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.magFilter = THREE.NearestFilter;
-  return tex;
-}
-
 export interface RuinInterior {
   entry: THREE.Vector3;
   entryYaw: number;
@@ -116,71 +82,126 @@ export function buildRuinInterior(scene: THREE.Scene, world: CollisionWorld): Ru
   const at = (x: number, y: number, z: number) => new THREE.Vector3(O.x + x, O.y + y, O.z + z);
   const collide = (x: number, y: number, z: number, w: number, h: number, d: number) =>
     world.addBox(at(x, y + h / 2, z), new THREE.Vector3(w, h, d));
-  const block = (x: number, y: number, z: number, w: number, h: number, d: number, color = WALL, solid = true, emissive?: number) => {
-    const m = toonMesh(new THREE.BoxGeometry(w, h, d), color, emissive !== undefined ? { emissive } : {});
-    m.position.copy(at(x, y + h / 2, z));
-    statics.add(m);
-    if (solid) collide(x, y, z, w, h, d);
+  /** Place a model from the vault kit, optionally stretched along its axes. */
+  const put = (name: string, x: number, y: number, z: number, turn = 0, sx = 1, sy = 1, sz = 1, parent: THREE.Object3D = statics) => {
+    const m = model(name);
+    m.position.copy(at(x, y, z));
+    m.rotation.y = turn;
+    m.scale.set(sx, sy, sz);
+    parent.add(m);
     return m;
   };
+  const rand = mulberry32(42);
 
-  const tiles = tileTexture();
-  const floorMat = toonTextured(tiles);
+  const floorMat = ruinFloorMaterial(new THREE.Vector2(O.x + ARENA.center.x, O.z + ARENA.center.z), 19);
+  // Roofs never cast shadows, so the "sun" still lights the floor.
+  const roofs = new THREE.Group();
+
+  /**
+   * Cover a stretch of wall in three-metre bays. (x, z) is its middle, `turn`
+   * the way it faces; the bays stretch a little to fit.
+   */
+  function wall(x: number, z: number, length: number, y0: number, y1: number, turn: number) {
+    const n = Math.max(1, Math.round(length / 3));
+    const w = length / n;
+    const upper = y0 > 0 ? y0 : 3;
+    const rows = Math.max(1, Math.round((y1 - upper) / 3));
+    const rowH = (y1 - upper) / rows;
+    for (let i = 0; i < n; i++) {
+      const t = (i + 0.5) * w - length / 2;
+      const px = x + Math.cos(turn) * t;
+      const pz = z - Math.sin(turn) * t;
+      if (y0 === 0) put(`vault_low${i % 2}`, px, 0, pz, turn, w / 3);
+      for (let r = 0; r < rows; r++) put(`vault_high${(i + r) % 2}`, px, upper + r * rowH, pz, turn, w / 3, rowH / 3);
+    }
+  }
+
+  function buttress(x: number, z: number, h: number, turn: number) {
+    put('buttress_foot', x, 0, z, turn);
+    put('buttress_shaft', x, 0.76, z, turn, 1, h - 1.4);
+    put('buttress_head', x, h - 0.66, z, turn);
+  }
 
   for (const room of Object.values(ROOMS)) buildRoom(room);
 
   function buildRoom(r: RoomSpec) {
     const w = r.x1 - r.x0;
     const d = r.z1 - r.z0;
+    const h = r.height;
     const cx = (r.x0 + r.x1) / 2;
     const cz = (r.z0 + r.z1) / 2;
 
-    // Tiled floor, one tile per 2 m.
-    const floorGeo = new THREE.PlaneGeometry(w, d);
-    const uv = floorGeo.getAttribute('uv');
-    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * (w / 4), uv.getY(i) * (d / 4));
-    const floor = new THREE.Mesh(floorGeo, floorMat);
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(w, d), floorMat);
     floor.rotation.x = -Math.PI / 2;
     floor.position.copy(at(cx, 0.01, cz));
     floor.receiveShadow = true;
     statics.add(floor);
 
-    // Ceiling slab; it never casts shadows so the "sun" still lights the floor.
-    const ceil = toonMesh(new THREE.BoxGeometry(w + 2, 1, d + 2), CEILING, { castShadow: false, outline: false });
-    ceil.position.copy(at(cx, r.height + 0.5, cz));
-    statics.add(ceil);
-    collide(cx, r.height, cz, w + 2, 1, d + 2);
+    const nx = Math.max(1, Math.round(w / 4));
+    const nz = Math.max(1, Math.round(d / 4));
+    for (let i = 0; i < nx; i++) {
+      for (let j = 0; j < nz; j++) {
+        put('vault_roof', r.x0 + ((i + 0.5) * w) / nx, h, r.z0 + ((j + 0.5) * d) / nz, 0, w / nx / 4, 1, d / nz / 4, roofs);
+      }
+    }
+    collide(cx, h, cz, w + 2, 1, d + 2);
 
     // East and west walls are solid; north and south may have openings.
-    for (const x of [r.x0 - 0.5, r.x1 + 0.5]) {
-      block(x, 0, cz, 1, r.height, d + 2);
-      // Glowing glyph band along the wall.
-      const inner = x < cx ? x + 0.52 : x - 0.52;
-      block(inner, 1.6, cz, 0.05, 0.12, d - 1, GLOW, false, GLOW_EMISSIVE);
-      // Buttresses every 6 m.
-      for (let z = r.z0 + 3; z < r.z1 - 1; z += 6) block(x < cx ? r.x0 + 0.3 : r.x1 - 0.3, 0, z, 0.6, r.height, 0.9, WALL_DARK);
+    for (const s of [-1, 1]) {
+      const x = s < 0 ? r.x0 : r.x1;
+      const turn = (-s * Math.PI) / 2;
+      wall(x, cz, d, 0, h, turn);
+      collide(x + s * 0.5, 0, cz, 1, h, d + 2);
+      for (let z = r.z0 + 3; z < r.z1 - 1; z += 6) {
+        buttress(x, z, h, turn);
+        collide(x - s * 0.3, 0, z, 0.6, h, 0.9);
+      }
     }
-    for (const [z, opening] of [
-      [r.z0 - 0.5, r.south],
-      [r.z1 + 0.5, r.north],
-    ] as [number, Opening | undefined][]) {
+    for (let z = r.z0 + 3; z < r.z1 - 1; z += 6) put('vault_beam', cx, h, z, 0, w, 1, 1, roofs);
+
+    for (const [z, out, opening] of [
+      [r.z0, -1, r.south],
+      [r.z1, 1, r.north],
+    ] as [number, number, Opening | undefined][]) {
+      const turn = out < 0 ? 0 : Math.PI;
+      const solid = (from: number, to: number, bottom: number) => {
+        if (to - from < 0.01 || h - bottom < 0.01) return;
+        wall((from + to) / 2, z, to - from, bottom, h, turn);
+        collide((from + to) / 2, bottom, z + out * 0.5, to - from, h - bottom, 1);
+      };
       if (!opening) {
-        block(cx, 0, z, w, r.height, 1);
+        solid(r.x0, r.x1, 0);
         continue;
       }
-      if (opening.from > r.x0) block((r.x0 + opening.from) / 2, 0, z, opening.from - r.x0, r.height, 1);
-      if (opening.to < r.x1) block((opening.to + r.x1) / 2, 0, z, r.x1 - opening.to, r.height, 1);
-      if (opening.top < r.height) block((opening.from + opening.to) / 2, opening.top, z, opening.to - opening.from, r.height - opening.top, 1, WALL_DARK);
+      solid(r.x0, opening.from, 0);
+      solid(opening.to, r.x1, 0);
+      solid(opening.from, opening.to, opening.top);
+      if (opening.top >= h) continue;
+      // Dress the doorway.
+      const mid = (opening.from + opening.to) / 2;
+      const span = opening.to - opening.from;
+      if (opening.from > r.x0) for (const s of [-1, 1]) put('vault_jamb', mid + s * (span / 2 + 0.2), 0, z, turn, 1, opening.top);
+      put('vault_lintel', mid, opening.top, z, turn, Math.min(w, span + 1.1));
+      put('vault_key', mid, opening.top, z, turn);
     }
   }
 
   // --- Entry: a stairwell climbing back up to the surface --------------
-  for (let i = 0; i < 12; i++) block(0, 0, -0.25 - i * 0.5, 6, 0.28 * (i + 1), 0.5, i % 2 ? WALL : WALL_DARK);
-  for (const x of [-3.5, 3.5]) block(x, 0, -3.5, 1, 9, 7);
-  block(0, 0, -7, 8, 9, 1);
+  for (let i = 0; i < 12; i++) {
+    const h = 0.28 * (i + 1);
+    const z = -0.25 - i * 0.5;
+    put('vault_step', 0, h, z);
+    collide(0, 0, z, 6, h, 0.5);
+  }
+  for (const s of [-1, 1]) {
+    wall(s * 3, -3.5, 7, 0, 9, (-s * Math.PI) / 2);
+    collide(s * 3.5, 0, -3.5, 1, 9, 7);
+  }
+  wall(0, -6.5, 6, 0, 9, 0);
+  collide(0, 0, -7, 8, 9, 1);
   // A shaft of daylight pouring down the stairs.
   const shaft = new THREE.Mesh(
-    new THREE.CylinderGeometry(1.4, 2.8, 7, 16, 1, true),
+    new THREE.CylinderGeometry(1.4, 2.8, 7, 24, 1, true),
     new THREE.MeshBasicMaterial({ color: 0xfff2c0, transparent: true, opacity: 0.12, depthWrite: false, side: THREE.DoubleSide }),
   );
   shaft.position.copy(at(0, 4, -3.2));
@@ -193,65 +214,47 @@ export function buildRuinInterior(scene: THREE.Scene, world: CollisionWorld): Ru
     [7, 30],
     [-7, 40],
   ]) {
-    block(x, 0, z, 1.8, 9, 1.8);
-    block(x, 2.5, z, 1.86, 0.15, 1.86, GLOW, false, GLOW_EMISSIVE);
+    put('pillar_hall', x, 0, z);
+    collide(x, 0, z, 1.8, 9, 1.8);
   }
-  block(9, 0, 43, 6, 1.6, 8, WALL_DARK);
-  block(4.75, 0, 43.5, 2.5, 0.8, 5, WALL);
+  put('vault_ledge', 9, 0, 43);
+  collide(9, 0, 43, 6, 1.6, 8);
+  collide(4.75, 0, 43.5, 2.5, 0.8, 5);
   const chestSpot = at(9.5, 1.6, 45);
-  const chest = new THREE.Group();
-  chest.position.copy(chestSpot);
-  chest.rotation.y = Math.PI;
-  const chestBody = toonMesh(new THREE.BoxGeometry(1.1, 0.6, 0.7), 0x7a5a3a);
-  chestBody.position.y = 0.3;
-  const band = toonMesh(new THREE.BoxGeometry(1.14, 0.1, 0.74), 0xd8b040, { outline: false });
-  band.position.y = 0.45;
-  const chestLid = new THREE.Group();
+  const chest = put('chest', 9.5, 1.6, 45, Math.PI, 1, 1, 1, scene);
+  const chestLid = model('chest_lid');
   chestLid.position.set(0, 0.6, -0.35);
-  const lid = toonMesh(new THREE.CylinderGeometry(0.35, 0.35, 1.1, 12, 1, false, 0, Math.PI), 0x8a6a46, { outline: false });
-  lid.material = (lid.material as THREE.MeshToonMaterial).clone();
-  lid.material.side = THREE.DoubleSide;
-  lid.rotation.z = Math.PI / 2;
-  lid.position.set(0, 0, 0.35);
-  chestLid.add(lid);
-  chest.add(chestBody, band, chestLid);
-  scene.add(chest);
+  chest.add(chestLid);
   collide(9.5, 1.6, 45, 1.1, 0.9, 0.7);
 
-  // --- Corridor: low cover blocks ----------------------------------------
-  block(-1.5, 0, 56, 2.2, 1, 1);
-  block(1.6, 0, 62, 2, 1.2, 1);
-  block(-1.4, 0, 66.5, 2.4, 0.8, 1);
+  // --- Corridor: stone tombs to take cover behind ------------------------
+  for (const [x, z, w, h] of [
+    [-1.5, 56, 2.2, 1],
+    [1.6, 62, 2, 1.2],
+    [-1.4, 66.5, 2.4, 0.8],
+  ]) {
+    put('vault_tomb', x, 0, z, 0, w / 2.2, h);
+    collide(x, 0, z, w, h, 1);
+  }
 
   // --- Antechamber: a glowing checkpoint pad in front of the gate ---------
-  const pad = toonMesh(new THREE.CylinderGeometry(1.4, 1.4, 0.08, 24), GLOW, { emissive: GLOW_EMISSIVE, outline: false });
-  pad.position.copy(at(0, 0.04, 73.5));
-  statics.add(pad);
+  put('vault_pad', 0, 0, 73.5);
 
   // --- Arena ---------------------------------------------------------------
   for (const [x, z] of ARENA_PILLARS) {
-    block(x, 0, z, 2.6, 16, 2.6);
-    block(x, 3, z, 2.66, 0.2, 2.66, GLOW, false, GLOW_EMISSIVE);
-    block(x, 0, z, 3.2, 0.6, 3.2, WALL_DARK, false);
+    put('pillar_arena', x, 0, z);
+    collide(x, 0, z, 2.6, 16, 2.6);
   }
-  // A ring of glyphs carved into the arena floor.
-  const ring = toonMesh(new THREE.TorusGeometry(9, 0.12, 6, 64), GLOW, { emissive: GLOW_EMISSIVE, outline: false });
-  ring.rotation.x = Math.PI / 2;
-  ring.position.copy(at(0, 0.03, 100));
-  statics.add(ring);
+  put('arena_glyph', 0, 0.015, 100);
 
   // The gate slab that drops behind you when the boss wakes.
-  const gate = toonMesh(new THREE.BoxGeometry(8, 6, 0.8), 0x8f8a80);
   const gateOpenY = O.y + 6 + 3;
   const gateClosedY = O.y + 3;
-  gate.position.copy(at(0, 0, 77.6));
-  gate.position.y = gateOpenY;
-  scene.add(gate);
+  const gate = put('vault_gate', 0, gateOpenY, 77.6, 0, 1, 1, 1, scene);
   let gateBox: Box | null = null;
   let gateGoal = gateOpenY;
 
   // Crystal clusters glowing in the corners.
-  const rand = mulberry32(42);
   const crystals: [number, number][] = [
     [-3.2, 6],
     [3.3, 15],
@@ -268,30 +271,22 @@ export function buildRuinInterior(scene: THREE.Scene, world: CollisionWorld): Ru
     [19, 116],
     [0, 117],
   ];
-  for (const [x, z] of crystals) {
-    for (let i = 0; i < 4; i++) {
-      const s = 0.25 + rand() * 0.45;
-      const c = toonMesh(new THREE.OctahedronGeometry(s, 0), GLOW, { emissive: GLOW_EMISSIVE, outline: false });
-      c.position.copy(at(x + (rand() - 0.5) * 0.8, s * 0.8, z + (rand() - 0.5) * 0.8));
-      c.scale.y = 1.8;
-      c.rotation.set((rand() - 0.5) * 0.6, rand() * 3, (rand() - 0.5) * 0.6);
-      statics.add(c);
-    }
-  }
+  crystals.forEach(([x, z], i) => put(`crystal${i % 3}`, x, 0, z, rand() * 6, 1.1 + rand() * 0.7, 1.1 + rand() * 0.9, 1.1 + rand() * 0.7));
+
   // Rubble strewn about.
   for (let i = 0; i < 26; i++) {
     const room = Object.values(ROOMS)[i % 5];
     const x = room.x0 + 0.8 + rand() * (room.x1 - room.x0 - 1.6);
     const z = room.z0 + 1 + rand() * (room.z1 - room.z0 - 2);
     if (Math.abs(x) < 3) continue;
-    const s = 0.2 + rand() * 0.35;
-    const r = toonMesh(new THREE.DodecahedronGeometry(s, 0), WALL_DARK);
-    r.position.copy(at(x, s * 0.6, z));
-    r.rotation.set(rand() * 3, rand() * 3, 0);
-    statics.add(r);
+    const s = 0.5 + rand() * 0.6;
+    put(`vault_rubble${i % 2}`, x, 0, z, rand() * 6, s, s, s);
   }
 
-  scene.add(batchStatic(statics));
+  const roof = batchStatic(roofs, 26);
+  for (const m of roof.children) m.castShadow = false;
+  scene.add(roof);
+  scene.add(batchStatic(statics, 26));
 
   const v = (x: number, z: number) => at(x, 0, z);
   return {

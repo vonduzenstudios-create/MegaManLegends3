@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { CollisionWorld } from '../engine/collision';
 import { sfx } from '../engine/audio';
-import { toon } from '../engine/toon';
+import { model } from '../engine/models';
 import type { Effects } from './effects';
 
 type Kind = 'chits' | 'health';
@@ -9,7 +9,8 @@ type Kind = 'chits' | 'health';
 interface Pickup {
   kind: Kind;
   amount: number;
-  mesh: THREE.Mesh;
+  mesh: THREE.Object3D;
+  color: number;
   vel: THREE.Vector3;
   life: number;
   /** Placed pickups (like the ones by the boss gate) never expire. */
@@ -18,14 +19,11 @@ interface Pickup {
   delay: number;
 }
 
-const gemGeo = new THREE.OctahedronGeometry(1, 0);
-const cubeGeo = new THREE.BoxGeometry(1, 1, 1);
-
 // Chit crystal sizes, small to large.
 const CHIT_TIERS = [
-  { value: 200, size: 0.3, color: 0xff5a5a },
-  { value: 50, size: 0.22, color: 0x5ab0ff },
-  { value: 10, size: 0.15, color: 0x7cff6a },
+  { value: 200, size: 0.3, color: 0xff5a5a, model: 'chit2' },
+  { value: 50, size: 0.22, color: 0x5ab0ff, model: 'chit1' },
+  { value: 10, size: 0.15, color: 0x7cff6a, model: 'chit0' },
 ];
 
 export interface Collector {
@@ -51,25 +49,24 @@ export class Pickups {
     for (const tier of CHIT_TIERS) {
       while (left >= tier.value) {
         left -= tier.value;
-        this.spawn('chits', tier.value, pos, tier.size, tier.color);
+        this.spawn('chits', tier.value, pos, tier.size, tier.color, tier.model);
       }
     }
   }
 
   dropHealth(pos: THREE.Vector3, amount: number, permanent = false) {
-    const p = this.spawn('health', amount, pos, amount >= 30 ? 0.32 : 0.22, 0x6ad8ff, permanent);
+    const p = this.spawn('health', amount, pos, amount >= 30 ? 0.32 : 0.22, 0x6ad8ff, 'vial', permanent);
     if (permanent) p.vel.set(0, 0, 0);
   }
 
-  private spawn(kind: Kind, amount: number, pos: THREE.Vector3, size: number, color: number, permanent = false) {
-    const mesh = new THREE.Mesh(kind === 'chits' ? gemGeo : cubeGeo, toon(color, { emissive: color }));
-    (mesh.material as THREE.MeshToonMaterial).emissiveIntensity = 0.5;
-    mesh.scale.set(size, kind === 'chits' ? size * 1.5 : size, size);
+  private spawn(kind: Kind, amount: number, pos: THREE.Vector3, size: number, color: number, look: string, permanent = false) {
+    const mesh = model(look);
+    mesh.scale.setScalar(size * (kind === 'chits' ? 1.5 : 1.2));
     mesh.position.copy(pos);
     this.scene.add(mesh);
     const a = Math.random() * Math.PI * 2;
     const vel = new THREE.Vector3(Math.cos(a) * 2.5, 6 + Math.random() * 2, Math.sin(a) * 2.5);
-    const p: Pickup = { kind, amount, mesh, vel, life: 18, permanent, delay: permanent ? 0 : 0.4 };
+    const p: Pickup = { kind, amount, mesh, color, vel, life: 18, permanent, delay: permanent ? 0 : 0.4 };
     this.items.push(p);
     return p;
   }
@@ -120,7 +117,7 @@ export class Pickups {
           who.life = Math.min(who.maxLife, who.life + p.amount);
           sfx.heal();
         }
-        this.effects.burst(m.position, { color: (m.material as THREE.MeshToonMaterial).color, count: 6, speed: 2.5, gravity: 2 });
+        this.effects.burst(m.position, { color: p.color, count: 6, speed: 2.5, gravity: 2 });
       }
       if (collected || p.life <= 0) {
         this.scene.remove(m);

@@ -76,6 +76,9 @@ export function terrainHeight(x: number, z: number) {
   // The hill the ruin is dug into.
   const dRuin = Math.hypot(x - (RUIN.x - 9), z - RUIN.y);
   h += (1 - smoothstep(4, 15, dRuin)) * 7;
+  // Level ground in front of its door, easing back into the slope.
+  const court = Math.hypot(Math.max(0, RUIN.x - 0.5 - x, x - RUIN.x - 6), Math.max(0, Math.abs(z - RUIN.y) - 5));
+  h = THREE.MathUtils.lerp(baseElevation(RUIN.y), h, smoothstep(0, x < RUIN.x ? 4 : 7, court));
 
   // Ridges along the edges of the playable area.
   const edgeX = Math.max(0, Math.abs(x) - 36);

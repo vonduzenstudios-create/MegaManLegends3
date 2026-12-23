@@ -1,6 +1,6 @@
 // Packs the Vite build into one self-contained HTML page for the shareable
 // test link, which can't fetch files: the stylesheet and script are inlined
-// and the binary assets (Zero's model, the market song) are embedded as
+// and the binary assets (the packed models, the market song) are embedded as
 // base64 in window.__ASSETS (see src/engine/assets.ts).
 //   npm run build && node tools/build-single.mjs dist/index.html out/game.html
 import fs from 'fs';
@@ -20,7 +20,7 @@ html = html.replace(/<script type="module"[^>]*src="\.?\/?([^"]+)"[^>]*><\/scrip
 html = html.replace(/<link rel="modulepreload"[^>]*>/g, '');
 
 const assets = Object.fromEntries(
-  ['models/zero.glb', 'music/market.mp3'].map((p) => [p, fs.readFileSync(path.join(dir, p)).toString('base64')]),
+  [...fs.readdirSync(path.join(dir, 'models')).filter((f) => f.endsWith('.glbz')).map((f) => `models/${f}`), 'music/market.mp3'].map((p) => [p, fs.readFileSync(path.join(dir, p)).toString('base64')]),
 );
 html = html.replace('</head>', `<script>window.__ASSETS=${JSON.stringify(assets)}</script></head>`);
 

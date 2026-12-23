@@ -1,5 +1,5 @@
-// The few binary assets that aren't generated in code (Matthew's Zero model
-// and market song). Normally fetched next to the page; a single-file build
+// Binary assets: the packed Blender models, the old hero model and the market
+// song. Normally fetched next to the page; a single-file build
 // can embed them as base64 in `window.__ASSETS` instead, keyed by path.
 
 declare global {
@@ -15,4 +15,11 @@ export function loadAsset(path: string): Promise<ArrayBuffer> {
     if (!r.ok) throw new Error(`Failed to load ${path}: ${r.status}`);
     return r.arrayBuffer();
   });
+}
+
+/** Load a gzipped asset (see tools/pack-models.mjs) and unpack it. */
+export async function loadPacked(path: string): Promise<ArrayBuffer> {
+  const data = await loadAsset(path);
+  const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip'));
+  return new Response(stream).arrayBuffer();
 }

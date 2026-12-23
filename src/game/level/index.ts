@@ -187,7 +187,7 @@ export function buildLevel(scene: THREE.Scene, world: CollisionWorld): Level {
 
   // Bake all other static scenery down to a handful of draw calls.
   scene.add(batchStatic(statics, 32));
-  scene.add(market.water, market.spray.group);
+  scene.add(market.water, market.spray.group, market.flags);
 
   const fountainCenter = market.fountainCenter;
   return {

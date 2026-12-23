@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { loadAsset } from './assets';
+import { loadPacked } from './assets';
 
 /**
  * Models made in Blender (tools/blender) and how the game shades them.
@@ -201,7 +201,7 @@ const parts = new Map<string, THREE.Object3D>();
 const rigs = new Map<string, GLTF>();
 
 async function parse(file: string) {
-  return new GLTFLoader().parseAsync(await loadAsset(`models/${file}.glb`), '');
+  return new GLTFLoader().parseAsync(await loadPacked(`models/${file}.glbz`), '');
 }
 
 /** Load scenery files; every top-level object becomes available by name. */
@@ -216,7 +216,7 @@ export async function loadScenery(files: string[]) {
         node.traverse((o) => {
           const m = o as THREE.Mesh;
           if (!m.isMesh) return;
-          const flat = new THREE.Mesh(m.geometry, m.material);
+          const flat = new THREE.Mesh(m.geometry.clone(), m.material); // files share identical parts
           group.add(flat);
           flat.matrix.copy(m.matrixWorld);
           flat.matrix.decompose(flat.position, flat.quaternion, flat.scale);

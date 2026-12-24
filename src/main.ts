@@ -20,6 +20,7 @@ import { Pickups } from './game/pickups';
 import { type Enemy, type EnemyContext, Flyer, Hopper, Turret } from './game/enemies';
 import { Boss, BOSS_NAME } from './game/boss';
 import { buildRuinInterior, ORIGIN } from './game/level/ruinInterior';
+import { buildUnderground, type Environment } from './game/underground';
 import { RUIN } from './game/level/layout';
 import { SPECIAL_MAX } from './game/player';
 import { CHARACTERS, type CharacterId } from './game/characters';
@@ -58,7 +59,7 @@ const SUN_OFFSET = new THREE.Vector3(30, 46, -14);
 const TITLE_SUN = new THREE.Vector3(26, 40, 34);
 
 // Everything below builds straight from the Blender models, so fetch them first.
-await Promise.all([loadScenery(['crash', 'nature', 'town', 'city', 'ruin', 'gravens', 'items']), loadCharacters('kit'), loadCharacters('folk')]);
+await Promise.all([loadScenery(['crash', 'nature', 'town', 'city', 'ruin', 'gravens', 'items', 'sewer']), loadCharacters('kit'), loadCharacters('folk')]);
 document.getElementById('loading')?.remove();
 
 const world = new CollisionWorld();
@@ -68,18 +69,22 @@ const ruin = buildRuinInterior(scene, world);
 // Outdoors and underground share one scene; swap the sky, fog and light.
 const fieldSky = { background: scene.background, fog: scene.fog };
 const ruinSky = { background: new THREE.Color(0x07080d), fog: new THREE.Fog(0x0b0f1a, 14, 60) };
+const runnelsSky = { background: new THREE.Color(0x0d0907), fog: new THREE.Fog(0x120d09, 18, 70) };
 const shopSky = { background: new THREE.Color(0x1a120c), fog: new THREE.Fog(0x2a1c12, 10, 40) };
-function setEnvironment(inside: boolean, shop = false) {
-  const sky = shop ? shopSky : inside ? ruinSky : fieldSky;
+function setEnvironment(env: Environment | boolean, shop = false) {
+  const kind: Environment = env === true ? 'ruin' : env === false ? 'field' : env;
+  const inside = kind !== 'field';
+  const drains = kind === 'runnels';
+  const sky = shop ? shopSky : drains ? runnelsSky : inside ? ruinSky : fieldSky;
   scene.background = sky.background;
   scene.fog = sky.fog;
-  hemi.color.set(inside ? 0x8aa0c8 : 0xcfe8ff);
-  hemi.groundColor.set(inside ? 0x2a2430 : 0x8a9a6a);
+  hemi.color.set(drains ? 0xd8b48a : inside ? 0x8aa0c8 : 0xcfe8ff);
+  hemi.groundColor.set(drains ? 0x30261c : inside ? 0x2a2430 : 0x8a9a6a);
   hemi.intensity = inside ? 1.7 : 1.55;
-  sun.intensity = inside ? 1.5 : 2.2;
-  surroundings.sky.value.set(inside ? 0x4f86a8 : 0x9fd4ff);
-  surroundings.ground.value.set(inside ? 0x2a2630 : 0x6f7f4c);
-  surroundings.rim.value.set(inside ? 0x7fe4ff : 0xdff1ff);
+  sun.intensity = drains ? 1.2 : inside ? 1.5 : 2.2;
+  surroundings.sky.value.set(drains ? 0xa8875a : inside ? 0x4f86a8 : 0x9fd4ff);
+  surroundings.ground.value.set(drains ? 0x2e2418 : inside ? 0x2a2630 : 0x6f7f4c);
+  surroundings.rim.value.set(drains ? 0xffcf8a : inside ? 0x7fe4ff : 0xdff1ff);
   if (shop) {
     // Warm lamplight and a dim sun leaking through the tin.
     hemi.color.set(0xffe0b0);
@@ -90,8 +95,8 @@ function setEnvironment(inside: boolean, shop = false) {
     surroundings.ground.value.set(0x3a2818);
     surroundings.rim.value.set(0xffd090);
   }
-  render.setLook(shop ? 'shop' : inside ? 'ruin' : 'field');
-  setSpace(shop ? 'shop' : inside ? 'ruin' : 'field');
+  render.setLook(shop ? 'shop' : drains ? 'sewer' : inside ? 'ruin' : 'field');
+  setSpace(shop ? 'shop' : drains ? 'sewer' : inside ? 'ruin' : 'field');
 }
 
 const effects = new Effects(scene);
@@ -133,6 +138,19 @@ const enemies: Enemy[] = [
 ];
 targets.push(...enemies);
 for (const p of ruin.healSpots) pickups.dropHealth(p.clone().setY(p.y + 0.4), 30, true);
+
+// --- Below the city: the Runnels and the Undervault ------------------------
+const under = buildUnderground(scene, world, enemyCtx, targets, {
+  travel,
+  place(pos, yaw) {
+    player!.place(pos, yaw);
+    cam.yaw = yaw;
+    cam.cut();
+  },
+  setEnvironment,
+  showArea,
+  say: (title, lines) => openDialog(title, lines),
+});
 
 /**
  * Hand-placed junk to find. The city and ruin work add their own; these make
@@ -402,7 +420,7 @@ function nearestInteraction(p: THREE.Vector3) {
     best = { label: 'Enter the Rattletrap', act: () => shop.enter(SHOP_EXIT) };
   const inShop = shop.interaction(p);
   if (inShop) best = inShop;
-  return best;
+  return under.interaction(p) ?? best;
 }
 
 // --- Area names and the can-in-fountain challenge -------------------------
@@ -464,9 +482,10 @@ function retry() {
     ruin.setGate(false);
   }
   p.revive();
-  const spot = reachedCheckpoint ? ruin.checkpoint : ruin.entry;
-  p.place(spot, 0);
-  cam.yaw = 0;
+  const below = under.respawn(p.pos);
+  const spot = below ? below.pos : reachedCheckpoint ? ruin.checkpoint : ruin.entry;
+  p.place(spot, below ? below.yaw : 0);
+  cam.yaw = below ? below.yaw : 0;
   cam.cut();
 }
 function collectCore() {
@@ -637,6 +656,9 @@ function updatePlay(state: InputState, elapsed: number) {
       for (const e of enemies) e.update(dt, p);
       boss.update(dt, p);
       shots.update(dt, p);
+    } else if (under.contains(p.pos)) {
+      under.step(dt, p);
+      shots.update(dt, p);
     }
     pickups.update(dt, p, time);
     shop.update(dt, time + i * dt);
@@ -713,9 +735,11 @@ function updatePlay(state: InputState, elapsed: number) {
   // Area names, music and ambience.
   const inMarket = level.inMarket(p.pos);
   const nearRuin = p.pos.distanceTo(level.ruinDoorFront) < 14;
+  under.frame(elapsed, time, p);
+  const below = under.area(p.pos);
   const inShop = shop.inside;
-  const district = inRuin || inShop ? null : level.districtAt(p.pos);
-  const area = inShop
+  const district = inRuin || inShop || below ? null : level.districtAt(p.pos);
+  const area = below ?? (inShop
     ? SHOP_NAME
     : inRuin
     ? 'ANCIENT RUIN'
@@ -729,14 +753,15 @@ function updatePlay(state: InputState, elapsed: number) {
         ? 'RUIN ENTRANCE'
         : p.pos.z < 30
           ? 'CRASH SITE'
-          : 'SOUTH FIELD PATH';
+          : 'SOUTH FIELD PATH');
   if (area !== lastArea) {
     if (lastArea && !inShop) showArea(area);
     lastArea = area;
   }
+  const belowSong = under.music(p.pos);
   if (inRuin) render.setLook(boss.active ? 'boss' : 'ruin');
-  music.play(inRuin ? (boss.active ? bossTheme : mode === 'victory' ? null : ruinTheme) : inMarket || inShop ? marketTheme : null);
-  ambience.update(inRuin || inShop ? 0 : inMarket ? 0.25 : 1);
+  music.play(belowSong ? belowSong : inRuin ? (boss.active ? bossTheme : mode === 'victory' ? null : ruinTheme) : inMarket || inShop ? marketTheme : null);
+  ambience.update(inRuin || inShop || belowSong ? 0 : inMarket ? 0.25 : 1);
 
   sun.position.copy(p.pos).add(SUN_OFFSET);
   sun.target.position.copy(p.pos);
@@ -810,6 +835,7 @@ Object.assign(window, {
     startGame,
     advanceDialog,
     ruin,
+    under,
     music,
     boss,
     enemies,

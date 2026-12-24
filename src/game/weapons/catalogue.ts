@@ -141,3 +141,8 @@ export const getSpecial = (id: string) => specialById.get(id);
 export function nextUpgradeCost(def: SpecialDef, level: number) {
   return level >= SPECIAL_MAX_LEVEL ? null : def.upgradeCost[level];
 }
+
+/** Chits handed over instead of a gauntlet part you already own. */
+export function spareValue(id: string) {
+  return Math.round((getPart(id)?.price ?? 2000) / 2 / 50) * 50 || 500;
+}

@@ -4,6 +4,7 @@ import { sfx } from '../../engine/audio';
 import { model } from '../../engine/models';
 import type { Song } from '../../engine/music';
 import { game } from '../state';
+import { spareValue } from '../weapons/catalogue';
 import { type Enemy, type EnemyContext, Flyer, Hopper, Turret } from '../enemies';
 import type { Victim } from '../combat';
 import type { Target } from '../types';
@@ -104,6 +105,13 @@ export function buildUnderground(scene: THREE.Scene, world: CollisionWorld, ctx:
       got.push(`${loot.chits} Chits`);
     }
     for (const id of loot.items ?? []) {
+      // A second copy of a gauntlet part is no use: it comes as Chits instead.
+      if (id.startsWith('part.') && game.has(id)) {
+        const chits = spareValue(id);
+        game.addChits(chits);
+        got.push(`${chits} Chits (you already have ${lootName(id)})`);
+        continue;
+      }
       game.give(id);
       got.push(lootName(id));
     }
@@ -200,10 +208,24 @@ export function buildUnderground(scene: THREE.Scene, world: CollisionWorld, ctx:
   }
   const surfaceExit = (kind: 'sewer' | 'vault', d: District) => {
     const s = SURFACE[kind][d];
-    const fwd = new THREE.Vector3(Math.sin(s.yaw), 0, Math.cos(s.yaw));
+    let yaw = s.yaw;
+    if (kind === 'sewer') {
+      // A manhole has no front: come up facing the most open way, not a wall.
+      const eye = new THREE.Vector3(s.x, ground(s.x, s.z) + 1.2, s.z);
+      let room = -1;
+      for (let i = 0; i < 8; i++) {
+        const a = s.yaw + (i * Math.PI) / 4;
+        const r = world.raycast(eye, new THREE.Vector3(Math.sin(a), 0, Math.cos(a)), 30);
+        if (r > room + 0.5) {
+          room = r;
+          yaw = a;
+        }
+      }
+    }
+    const fwd = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
     const p = new THREE.Vector3(s.x, 0, s.z).addScaledVector(fwd, kind === 'sewer' ? 1.6 : 2.6);
     p.y = ground(p.x, p.z);
-    return { pos: p, yaw: s.yaw };
+    return { pos: p, yaw };
   };
   function climbOut(kind: 'sewer' | 'vault', d: District) {
     const first = !isOpen(kind, d);

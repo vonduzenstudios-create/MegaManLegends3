@@ -35,6 +35,7 @@ import { GearMenu } from './game/ui/gearMenu';
 import { RepairShop, SHOP_NAME } from './game/shop';
 import { buildStorefront } from './game/shop/storefront';
 import { MARKET, MARKET_HEIGHT } from './game/level/layout';
+import { StreetLife } from './game/street';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const scene = new THREE.Scene();
@@ -61,7 +62,7 @@ const SUN_OFFSET = new THREE.Vector3(30, 46, -14);
 const TITLE_SUN = new THREE.Vector3(26, 40, 34);
 
 // Everything below builds straight from the Blender models, so fetch them first.
-await Promise.all([loadScenery(['crash', 'nature', 'town', 'city', 'ruin', 'gravens', 'items', 'sewer']), loadCharacters('kit'), loadCharacters('folk')]);
+await Promise.all([loadScenery(['crash', 'nature', 'town', 'city', 'ruin', 'gravens', 'items', 'sewer', 'street']), loadCharacters('kit'), loadCharacters('folk'), loadCharacters('streetfolk')]);
 document.getElementById('loading')?.remove();
 
 const world = new CollisionWorld();
@@ -259,6 +260,9 @@ const can = new Can(world, level.canStart);
 scene.add(can.group);
 kickables.push(can);
 
+// Traffic, passers-by and West Town's strays, built once every collider is in.
+const street = new StreetLife(world);
+scene.add(street.group);
 const npcs: Npc[] = buildTownsfolk(world);
 for (const n of npcs) scene.add(n.body.root);
 const kid = npcs.find((n) => n.name === 'Kid');
@@ -457,6 +461,7 @@ function nearestInteraction(p: THREE.Vector3) {
     best = { label: 'Enter the Rattletrap', act: () => shop.enter(SHOP_EXIT) };
   const inShop = shop.interaction(p);
   if (inShop) best = inShop;
+  if (!best) best = street.interaction(p, openDialog);
   return under.interaction(p) ?? best;
 }
 
@@ -723,6 +728,7 @@ function updatePlay(state: InputState, elapsed: number) {
       under.step(dt, p);
       shots.update(dt, p);
     }
+    street.step(dt, p, dialog?.npc ?? null);
     pickups.update(dt, p, time);
     shop.update(dt, time + i * dt);
     projectiles.update(dt);
@@ -801,6 +807,7 @@ function updatePlay(state: InputState, elapsed: number) {
   under.frame(elapsed, time, p);
   const below = under.area(p.pos);
   const inShop = shop.inside;
+  street.setActive(!inRuin && !inShop && !below);
   const district = inRuin || inShop || below ? null : level.districtAt(p.pos);
   const area = below ?? (inShop
     ? SHOP_NAME
@@ -871,6 +878,7 @@ function frame(now: number) {
 
   updateHud();
   level.drawDistance.update(camera.position);
+  street.frame(camera);
   camera.updateMatrixWorld();
   setListener(camera);
   render.render(elapsed);
@@ -891,6 +899,7 @@ Object.assign(window, {
     input,
     cam,
     level,
+    street,
     renderer,
     render,
     effects,

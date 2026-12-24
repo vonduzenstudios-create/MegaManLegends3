@@ -76,6 +76,7 @@ node tools/pack-models.mjs town.glb              # writes public/models/town.glb
 | `crash.py`, `nature.py`, `town.py`, `ruin.py` | The crash site, valley, Saffron Rise and the ruin |
 | `gravens.py`, `items.py` | Enemies, the boss, pickups and the can |
 | `sewer.py` | The Runnels kit (walls, vaulting, curbs, ladders, grates, valve, manholes, junk) and the Sumper drones |
+| `street.py` | Street life: passers-by for every district (`streetfolk.glb`), the cars and the West Town strays (`street.glb`) |
 
 There are no textures: colour, soft shadowing and edge wear are baked into
 vertex colours, and `src/engine/models.ts` adds the cel shading and ink

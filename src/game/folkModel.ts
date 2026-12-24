@@ -20,8 +20,9 @@ export class Folk {
   private lookW = 0;
   private lookIn = 2 + Math.random() * LOOK_EVERY;
 
-  constructor(id: FolkId, height = 1) {
-    const { scene, animations } = character('folk');
+  /** `file` is the rigged file the person comes from: folk.glb, or streetfolk.glb for passers-by. */
+  constructor(id: FolkId | (string & {}), height = 1, file = 'folk') {
+    const { scene, animations } = character(file);
     const body = cloneSkinned(scene);
     const others: THREE.Object3D[] = [];
     body.traverse((o) => {

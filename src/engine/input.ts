@@ -16,6 +16,7 @@ export interface InputState {
   cycleSpecial: boolean; // pressed this tick
   /** Open / close the gear menu, pressed this tick. */
   menu: boolean;
+  skate: boolean; // pressed this tick: put the jet skates on or take them off
   /** Menu navigation, pressed this tick. */
   up: boolean;
   down: boolean;
@@ -40,7 +41,7 @@ export class Input {
   private mouseButtons = new Set<number>();
   private mouseDX = 0;
   private mouseDY = 0;
-  private prev = { jump: false, fire: false, kick: false, talk: false, special: false, cycle: false, menu: false, up: false, down: false, left: false, right: false, confirm: false };
+  private prev = { jump: false, fire: false, kick: false, talk: false, special: false, skate: false, cycle: false, menu: false, up: false, down: false, left: false, right: false, confirm: false };
   pointerLocked = false;
 
   constructor(canvas: HTMLCanvasElement) {
@@ -101,6 +102,7 @@ export class Input {
     let menu = k('Tab') || k('KeyI');
     let up = k('ArrowUp') || k('KeyW');
     let down = k('ArrowDown') || k('KeyS');
+    let skate = k('KeyC') || k('ControlLeft');
     let left = k('ArrowLeft') || k('KeyA');
     let right = k('ArrowRight') || k('KeyD');
     let confirm = k('Enter') || k('Space');
@@ -123,6 +125,8 @@ export class Input {
       lockOn ||= b(6) || b(4);
       talk ||= b(3);
       special ||= b(5);
+      // Left stick click (D-pad down is the shop's canteen).
+      skate ||= b(10);
       confirm ||= b(0) || b(9);
       cycle ||= b(12);
       menu ||= b(8);
@@ -155,11 +159,12 @@ export class Input {
       menu: menu && !this.prev.menu,
       up: up && !this.prev.up,
       down: down && !this.prev.down,
+      skate: skate && !this.prev.skate,
       left: left && !this.prev.left,
       right: right && !this.prev.right,
       confirm: confirm && !this.prev.confirm,
     };
-    this.prev = { jump, fire, kick, talk, special, cycle, menu, up, down, left, right, confirm };
+    this.prev = { jump, fire, kick, talk, special, skate, cycle, menu, up, down, left, right, confirm };
     this.tapped.clear();
     return state;
   }

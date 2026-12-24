@@ -263,6 +263,8 @@ const selectEl = $('select');
 const hudEl = $('hud');
 const chitsEl = $('chits-count');
 const specialEl = $('special');
+const skatesEl = $('skates');
+const skateKeyEl = skatesEl.querySelector('.skate-key')!;
 const pipsEl = $('special-pips');
 const specialNameEl = $('special-name');
 const gear = new GearMenu(document.body);
@@ -311,6 +313,8 @@ function startGame() {
   chestOpen = game.flag('chest.ruin.seekers') === true;
   shop.syncLife();
   placeJunk();
+  // ?skates gives the Gale Skates without refining them, for testing.
+  if (new URLSearchParams(location.search).has('skates') && !game.has('skates')) game.give('skates');
   scene.add(player.rig.root);
   cam.yaw = level.spawnYaw;
 
@@ -512,6 +516,9 @@ function updateHud() {
       el.classList.toggle('on', i < player!.specialAmmo);
     });
   }
+  skatesEl.hidden = !player.hasSkates;
+  skatesEl.classList.toggle('on', player.skating);
+  skateKeyEl.textContent = input.gamepadConnected ? 'L3' : 'C';
   bossEl.hidden = !boss.active;
   bossFill.style.width = `${(boss.hp / boss.maxHp) * 100}%`;
   if (player.lockTarget) {
@@ -548,6 +555,7 @@ const idle: Partial<InputState> = {
   kick: false,
   special: false,
   cycleSpecial: false,
+  skate: false,
   lockOn: false,
 };
 
@@ -608,9 +616,9 @@ function updatePlay(state: InputState, elapsed: number) {
   const steps = Math.max(1, Math.ceil(elapsed / MAX_STEP));
   const dt = elapsed / steps;
   for (let i = 0; i < steps; i++) {
-    let stepInput: InputState = i === 0 ? state : { ...state, lookX: 0, lookY: 0, jump: false, kick: false, firePressed: false, special: false, cycleSpecial: false, menu: false };
+    let stepInput: InputState = i === 0 ? state : { ...state, lookX: 0, lookY: 0, jump: false, kick: false, firePressed: false, special: false, cycleSpecial: false, menu: false, skate: false };
     if (dialog) stepInput = { ...stepInput, ...idle };
-    cam.update(dt, stepInput, p.pos, p.lockTarget);
+    cam.update(dt, stepInput, p.pos, p.lockTarget, p.skateCam);
     p.update(dt, stepInput, cam.yaw, cam.forward, cam.aimPoint());
     can.nudge(p.pos, p.vel);
     can.update(dt);

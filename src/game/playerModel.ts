@@ -44,4 +44,11 @@ export interface AnimState {
   dead: boolean;
   /** World direction to the lock-on target, if any. */
   lookDir: THREE.Vector3 | null;
+  /**
+   * 0..1 blend into the jet-skate stance. The legs, torso and arms then come
+   * from the proxy joints, and the hips drop so the feet sit on the skates.
+   */
+  skate?: number;
+  /** How high above the ground the soles ride on skates. */
+  skateLift?: number;
 }

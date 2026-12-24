@@ -10,6 +10,8 @@ import type { Effects } from './effects';
 import type { Kickable, Target } from './types';
 import { game } from './state';
 import { gaugesFor, getSpecial, shotStats, type GaugeSet, type ShotStats, type SpecialDef } from './weapons/catalogue';
+import { SkateGear, SKATE_ITEM, SKATE_LIFT } from './skates';
+import { skateSfx, updateSkateSound } from '../engine/skateAudio';
 
 const GROUND_ACCEL = 45;
 const AIR_ACCEL = 14;
@@ -26,6 +28,30 @@ const INVULN_TIME = 1.4;
 const HURT_TIME = 0.35;
 /** Most special ammo pips the HUD ever needs (a fully upgraded special). */
 export const SPECIAL_MAX = 12;
+
+// --- Jet skates ---
+/** Top speed on flat ground with the stick held (m/s); upgrades raise it. */
+const SKATE_TOP = 15;
+const SKATE_TOP_UPGRADED = 18;
+/** Thrust below cruising speed, then the slower pull to top speed. */
+const SKATE_KICKOFF_ACCEL = 24;
+const SKATE_ACCEL = 8;
+const SKATE_COAST_DRAG = 1.6;
+const SKATE_BRAKE = 26;
+/** Speed bled per radian of carve, so tight turns cost momentum. */
+const SKATE_CARVE_LOSS = 1.2;
+/** Turn rate (rad/s) at a standstill and at top speed. */
+const SKATE_TURN_SLOW = 9;
+const SKATE_TURN_FAST = 2.6;
+const SKATE_AIR_TURN = 1.4;
+/** Strafing around a locked-on target. */
+const SKATE_STRAFE = 10;
+const SKATE_STRAFE_ACCEL = 16;
+/** Speed given on deploy from a standstill. */
+const SKATE_LAUNCH = 7;
+/** Downhill pull as a fraction of gravity. */
+const SKATE_SLOPE = 0.55;
+const SKATE_JUMP_BONUS = 1.06;
 
 export interface PlayerContext {
   world: CollisionWorld;
@@ -65,6 +91,22 @@ export class Player {
   private landingSpeed = 0;
   private prevYaw = 0;
   private readonly tmp = new THREE.Vector3();
+
+  /** Jet skates: whether they're on, and the skating motion. */
+  skating = false;
+  /** Direction of travel while skating, separate from where the hero faces. */
+  private skateHeading = 0;
+  private skateSpeed = 0;
+  private skateThrust = 0;
+  private skateBraking = false;
+  /** 0..1 deploy blend for the pose and the gear. */
+  private skateBlend = 0;
+  private stridePhase = 0;
+  private strideAmp = 0;
+  private skateLean = 0;
+  readonly skateGear: SkateGear;
+  /** What the camera needs to frame skating. */
+  readonly skateCam = { skating: false, speed: 0, heading: 0 };
   private readonly animState: AnimState = {
     speed: 0,
     vel: new THREE.Vector3(),
@@ -82,6 +124,7 @@ export class Player {
   constructor(private ctx: PlayerContext, readonly def: CharacterDef) {
     this.rig = def.build();
     this.life = this.maxLife = def.maxLife;
+    this.skateGear = new SkateGear(this.rig);
     game.subscribe((kind) => {
       if (kind === 'parts' || kind === 'items' || kind === 'load') {
         this.gauges = gaugesFor(game.parts);
@@ -136,6 +179,8 @@ export class Player {
     this.vel.set(0, 0, 0);
     this.yaw = yaw;
     this.lockTarget = null;
+    this.skateSpeed = 0;
+    this.skateHeading = yaw;
     this.animate(0);
   }
 
@@ -150,6 +195,7 @@ export class Player {
     this.invuln = INVULN_TIME;
     this.hurtTimer = HURT_TIME;
     this.kickTimer = 0;
+    this.skateSpeed *= 0.3;
     const away = this.pos.clone().sub(from).setY(0);
     if (away.lengthSq() < 1e-4) away.copy(this.forward).negate();
     away.normalize();
@@ -192,17 +238,27 @@ export class Player {
     const camR = new THREE.Vector3(-Math.cos(camYaw), 0, Math.sin(camYaw));
     const wish = camF.multiplyScalar(input.moveY).addScaledVector(camR, input.moveX);
     const kicking = this.kickTimer > 0;
-    const speed = this.def.runSpeed * (kicking && this.grounded ? 0.15 : 1);
-    const accel = hurt ? 4 : this.grounded ? GROUND_ACCEL : AIR_ACCEL;
-    const targetVX = wish.x * speed;
-    const targetVZ = wish.z * speed;
-    this.vel.x = approach(this.vel.x, targetVX, accel * dt);
-    this.vel.z = approach(this.vel.z, targetVZ, accel * dt);
+    if (input.skate && !this.dead) this.toggleSkates();
+    if (this.skating && !this.hasSkates) this.skating = false;
+    if (this.skating) {
+      this.skate(dt, wish, hurt);
+    } else {
+      const speed = this.def.runSpeed * (kicking && this.grounded ? 0.15 : 1);
+      // Coming off skates at speed slides to a stop instead of halting dead.
+      const sliding = Math.hypot(this.vel.x, this.vel.z) > this.def.runSpeed * 1.2;
+      const accel = hurt ? 4 : this.grounded ? (sliding ? 16 : GROUND_ACCEL) : AIR_ACCEL;
+      const targetVX = wish.x * speed;
+      const targetVZ = wish.z * speed;
+      this.vel.x = approach(this.vel.x, targetVX, accel * dt);
+      this.vel.z = approach(this.vel.z, targetVZ, accel * dt);
+      this.skateThrust = 0;
+      this.skateBraking = false;
+    }
 
     // --- Jumping (coyote time + variable height) ---
     this.coyote = this.grounded ? COYOTE_TIME : this.coyote - dt;
     if (input.jump && this.coyote > 0 && !kicking) {
-      this.vel.y = this.def.jumpSpeed;
+      this.vel.y = this.def.jumpSpeed * (this.skating ? SKATE_JUMP_BONUS : 1);
       this.coyote = 0;
       this.grounded = false;
       this.justJumped = true;
@@ -211,9 +267,25 @@ export class Player {
     if (!input.jumpHeld && this.vel.y > 0 && !this.grounded) this.vel.y *= Math.pow(JUMP_CUT, dt * 20);
     this.vel.y -= GRAVITY * dt;
 
+    const before = Math.hypot(this.vel.x, this.vel.z);
     const res = this.ctx.world.moveCylinder(this.pos, this.vel, RADIUS, HEIGHT, dt, this.grounded);
     this.landingSpeed = res.landingSpeed;
-    if (res.landingSpeed > 6) {
+    if (this.skating) {
+      // Walls take the speed the collision removed; a hard hit thumps.
+      const after = Math.hypot(this.vel.x, this.vel.z);
+      if (res.hitWall) {
+        if (before - after > 6) {
+          skateSfx.bonk(before - after);
+          this.ctx.effects.dust(this.pos, 8);
+        }
+        this.skateSpeed = Math.min(this.skateSpeed, after);
+        if (after > 0.5) this.skateHeading = Math.atan2(this.vel.x, this.vel.z);
+      }
+      if (res.landingSpeed > 3) {
+        skateSfx.land(res.landingSpeed);
+        this.ctx.effects.dust(this.pos, 6);
+      }
+    } else if (res.landingSpeed > 6) {
       const hard = Math.min(1, (res.landingSpeed - 6) / 12);
       sfx.land(this.pos, hard);
       this.ctx.effects.dust(this.pos, 6 + Math.round(hard * 10));
@@ -225,12 +297,19 @@ export class Player {
     let faceYaw: number | null = null;
     if (this.lockTarget) {
       faceYaw = Math.atan2(this.lockTarget.center.x - this.pos.x, this.lockTarget.center.z - this.pos.z);
+    } else if (this.skating) {
+      // Face the way you're rolling; a slow skate still turns to the stick.
+      faceYaw = this.skateSpeed > 1 || wish.lengthSq() < 0.01 ? this.skateHeading : Math.atan2(wish.x, wish.z);
+      if (this.skateSpeed <= 1 && wish.lengthSq() >= 0.01) this.skateHeading = faceYaw;
     } else if (this.aimTimer > 0) {
       faceYaw = camYaw;
     } else if (wish.lengthSq() > 0.01) {
       faceYaw = Math.atan2(wish.x, wish.z);
     }
     if (faceYaw !== null && !kicking) this.yaw = turnToward(this.yaw, faceYaw, TURN_SPEED * dt);
+    this.skateCam.skating = this.skating;
+    this.skateCam.speed = this.skating ? Math.hypot(this.vel.x, this.vel.z) : 0;
+    this.skateCam.heading = this.skateHeading;
 
     // --- Arc gauntlet ---
     this.fireCooldown -= dt;
@@ -269,6 +348,101 @@ export class Player {
     }
 
     this.animate(dt);
+  }
+
+  /** The skates are owned once refined at the shop (or forced on for testing). */
+  get hasSkates() {
+    return game.has(SKATE_ITEM);
+  }
+
+  private toggleSkates() {
+    if (!this.hasSkates) return;
+    this.skating = !this.skating;
+    if (this.skating) {
+      const hv = Math.hypot(this.vel.x, this.vel.z);
+      this.skateHeading = hv > 1 ? Math.atan2(this.vel.x, this.vel.z) : this.yaw;
+      this.skateSpeed = Math.max(hv, this.grounded ? SKATE_LAUNCH : hv);
+      this.skateThrust = 1;
+      skateSfx.deploy();
+      this.ctx.effects.burst(this.pos.clone().setY(this.pos.y + 0.1), { color: 0x7ff6ff, count: 12, speed: 3, size: 0.06, gravity: 1 });
+    } else {
+      skateSfx.stow();
+    }
+  }
+
+  /** Top speed, raised by the speed upgrade. */
+  get skateTop() {
+    return game.has('skates.speed') ? SKATE_TOP_UPGRADED : SKATE_TOP;
+  }
+
+  /**
+   * Skating: momentum along a heading that turns toward the stick. Slow
+   * turns are tight, fast ones carve wide and bleed speed; pulling the stick
+   * against the heading brakes; slopes pull you downhill. With lock-on held
+   * you strafe freely around the target instead.
+   */
+  private skate(dt: number, wish: THREE.Vector3, hurt: boolean) {
+    const top = this.skateTop;
+    const wishLen = Math.min(1, wish.length());
+    this.skateBraking = false;
+    let thrust = 0;
+    if (hurt) {
+      // Knockback: let the hit's push play out, then pick up where it left us.
+      this.skateSpeed = Math.hypot(this.vel.x, this.vel.z);
+      if (this.skateSpeed > 0.5) this.skateHeading = Math.atan2(this.vel.x, this.vel.z);
+    } else if (!this.grounded) {
+      // Airborne: keep momentum, a little steering.
+      if (wishLen > 0.1) {
+        const wishYaw = Math.atan2(wish.x, wish.z);
+        const d = wrapAngle(wishYaw - this.skateHeading);
+        if (Math.abs(d) < 2.2) this.skateHeading = turnToward(this.skateHeading, wishYaw, SKATE_AIR_TURN * dt);
+      }
+      this.vel.x = Math.sin(this.skateHeading) * this.skateSpeed;
+      this.vel.z = Math.cos(this.skateHeading) * this.skateSpeed;
+    } else if (this.lockTarget) {
+      this.vel.x = approach(this.vel.x, wish.x * SKATE_STRAFE, SKATE_STRAFE_ACCEL * dt);
+      this.vel.z = approach(this.vel.z, wish.z * SKATE_STRAFE, SKATE_STRAFE_ACCEL * dt);
+      this.skateSpeed = Math.hypot(this.vel.x, this.vel.z);
+      if (this.skateSpeed > 0.3) this.skateHeading = Math.atan2(this.vel.x, this.vel.z);
+      thrust = wishLen;
+    } else {
+      let speed = this.skateSpeed;
+      if (wishLen > 0.1) {
+        const wishYaw = Math.atan2(wish.x, wish.z);
+        const d = wrapAngle(wishYaw - this.skateHeading);
+        if (Math.abs(d) > 2.3 && speed > 2.5) {
+          // Stick pulled back against the roll: dig in and brake.
+          speed = Math.max(0, speed - SKATE_BRAKE * wishLen * dt);
+          this.skateBraking = true;
+        } else {
+          const t = Math.min(1, speed / top);
+          const rate = THREE.MathUtils.lerp(SKATE_TURN_SLOW, SKATE_TURN_FAST, t);
+          const before = this.skateHeading;
+          this.skateHeading = turnToward(this.skateHeading, wishYaw, rate * dt);
+          speed -= Math.abs(wrapAngle(this.skateHeading - before)) * SKATE_CARVE_LOSS * speed * 0.15;
+          const goal = top * wishLen;
+          const accel = speed < top * 0.45 ? SKATE_KICKOFF_ACCEL : SKATE_ACCEL;
+          if (speed < goal) {
+            speed = Math.min(goal, speed + accel * dt);
+            thrust = 0.35 + 0.65 * wishLen;
+          } else speed = Math.max(goal, speed - SKATE_COAST_DRAG * dt);
+        }
+      } else {
+        speed = Math.max(0, speed - SKATE_COAST_DRAG * dt * (speed < 2 ? 3 : 1));
+      }
+      // Hills: sample the ground ahead and behind.
+      const hx = Math.sin(this.skateHeading);
+      const hz = Math.cos(this.skateHeading);
+      const g = this.ctx.world.groundHeight;
+      const e = 0.6;
+      const slope = (g(this.pos.x + hx * e, this.pos.z + hz * e) - g(this.pos.x - hx * e, this.pos.z - hz * e)) / (2 * e);
+      if (Math.abs(this.pos.y - g(this.pos.x, this.pos.z)) < 0.05) speed -= THREE.MathUtils.clamp(slope, -0.6, 0.6) * GRAVITY * SKATE_SLOPE * dt;
+      speed = THREE.MathUtils.clamp(speed, 0, top * 1.35);
+      this.skateSpeed = speed;
+      this.vel.x = hx * speed;
+      this.vel.z = hz * speed;
+    }
+    this.skateThrust = damp(this.skateThrust, thrust, thrust > this.skateThrust ? 14 : 5, dt);
   }
 
   private fireWeapon(aimPoint: THREE.Vector3) {
@@ -428,6 +602,42 @@ export class Player {
       lean = 0.05;
     }
 
+    // Jet-skate stance: crouched, leaning into speed, with long side-pushing
+    // strides while the jets push and a tuck when coasting fast.
+    this.skateBlend = approach(this.skateBlend, this.skating ? 1 : 0, dt / 0.16);
+    if (this.skateBlend > 0 && this.grounded) {
+      const sk = this.skateBlend;
+      const t = Math.min(1, hSpeed / this.skateTop);
+      const pushing = this.skating && this.skateThrust > 0.25 && !this.lockTarget && t < 0.97;
+      this.strideAmp = damp(this.strideAmp, pushing ? 1 - t * 0.5 : 0, 6, dt);
+      this.stridePhase += dt * (5 + t * 3);
+      const ps = Math.sin(this.stridePhase);
+      const pushL = Math.max(0, ps) * this.strideAmp;
+      const pushR = Math.max(0, -ps) * this.strideAmp;
+      const tuck = t * (1 - this.strideAmp);
+      const crouchThigh = -0.75 - 0.3 * tuck;
+      const crouchKnee = 1.3 + 0.4 * tuck;
+      const mix = (a: number, b: number) => lerp(a, b, sk);
+      legL = mix(legL, crouchThigh + pushL * 1.0);
+      legR = mix(legR, crouchThigh + pushR * 1.0);
+      kneeL = mix(kneeL, crouchKnee - pushL * 0.8);
+      kneeR = mix(kneeR, crouchKnee - pushR * 0.8);
+      // Lean forward with speed and into carves.
+      this.skateLean = damp(this.skateLean, this.skateBraking ? -0.1 : 0.5 + 0.25 * t, 6, dt);
+      lean = mix(lean, this.skateLean);
+      // Arms swing across the body with the stride, or tuck back at speed.
+      armL = mix(armL, -ps * 0.6 * this.strideAmp + 0.5 * tuck);
+      armR = mix(armR, ps * 0.6 * this.strideAmp + 0.5 * tuck);
+      elbowL = mix(elbowL, -0.6);
+      elbowR = mix(elbowR, -0.6);
+      bob = mix(bob, -0.06 - 0.03 * Math.abs(ps) * this.strideAmp);
+      r.legL.rotation.z = lerp(r.legL.rotation.z, (0.08 + pushL * 0.45) * sk, Math.min(1, dt * 18));
+      r.legR.rotation.z = lerp(r.legR.rotation.z, -(0.08 + pushR * 0.45) * sk, Math.min(1, dt * 18));
+    } else {
+      r.legL.rotation.z = lerp(r.legL.rotation.z, 0, Math.min(1, dt * 18));
+      r.legR.rotation.z = lerp(r.legR.rotation.z, 0, Math.min(1, dt * 18));
+    }
+
     if (this.kickTimer > 0 && this.def.melee === 'swing') {
       // Overhead wrench swing with the right arm.
       const t = 1 - this.kickTimer / KICK_TIME;
@@ -489,7 +699,22 @@ export class Player {
       st.hurt = this.hurtTimer > 0;
       st.dead = this.dead;
       st.lookDir = this.lockTarget ? this.lockTarget.center.clone().sub(this.head) : null;
+      st.skate = this.grounded ? this.skateBlend : this.skateBlend * 0.4;
+      st.skateLift = SKATE_LIFT;
       r.drive(st, dt);
+    }
+    this.skateGear.update(
+      dt,
+      { deployed: this.skateBlend, speed: hSpeed, thrust: this.skateThrust, grounded: this.grounded, braking: this.skateBraking },
+      dt > 0 ? this.ctx.effects : null,
+    );
+    if (dt > 0) {
+      updateSkateSound({
+        rolling: this.skating && this.grounded ? 1 : 0,
+        speed: this.skating ? hSpeed : 0,
+        thrust: this.skating ? this.skateThrust : 0,
+        braking: this.skateBraking,
+      });
     }
     this.prevYaw = this.yaw;
     this.justJumped = false;
@@ -499,6 +724,11 @@ export class Player {
 
 function approach(v: number, target: number, step: number) {
   return v < target ? Math.min(v + step, target) : Math.max(v - step, target);
+}
+
+/** Frame-rate independent exponential ease toward a target. */
+function damp(v: number, target: number, rate: number, dt: number) {
+  return target + (v - target) * Math.exp(-rate * dt);
 }
 
 function lerp(a: number, b: number, t: number) {

@@ -13,6 +13,9 @@ import { CITY_START_Z, WORLD } from './cityLayout';
 import { buildCity } from './city';
 import { DrawDistance } from '../../engine/drawDistance';
 
+/** Past this distance city buildings are drawn as their simple stand-ins. */
+const NEAR_DETAIL = 100;
+
 export interface Level {
   spawn: THREE.Vector3;
   spawnYaw: number;
@@ -207,12 +210,20 @@ export function buildLevel(scene: THREE.Scene, world: CollisionWorld): Level {
   drawDistance.addMeshes(baked);
 
   // --- The city north of Saffron Rise ------------------------------------
+  // Buildings are drawn in full up close and as simple blocks further out.
   const city = buildCity(world);
-  for (const part of city.districts) {
+  for (const part of city.parts) {
     const chunk = batchStatic(part.scenery, 32);
     scene.add(chunk);
-    drawDistance.addMeshes(chunk);
+    drawDistance.addMeshes(chunk, part.proxies ? { far: NEAR_DETAIL } : {});
+    if (part.proxies) {
+      const far = batchStatic(part.proxies, 32);
+      scene.add(far);
+      drawDistance.addMeshes(far, { near: NEAR_DETAIL });
+    }
   }
+  scene.add(city.moving);
+  drawDistance.addMeshes(city.moving, { far: NEAR_DETAIL });
   scene.add(market.water, market.spray.group, market.flags);
 
   const fountainCenter = market.fountainCenter;
@@ -228,6 +239,7 @@ export function buildLevel(scene: THREE.Scene, world: CollisionWorld): Level {
     fountainCenter,
     update(dt, time) {
       market.spray.update(dt, time);
+      city.update(dt, time);
       cover.wind.value = time;
       const pulse = 0.85 + Math.sin(time * 2.5) * 0.2;
       for (const m of ruin.emblem) m.color.setScalar(pulse);

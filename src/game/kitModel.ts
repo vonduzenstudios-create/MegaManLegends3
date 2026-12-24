@@ -26,6 +26,8 @@ const KIT: ClipRigSpec = {
     back: 1 as const,
     flutter: 0.12,
   })),
+  hips: 'hips',
+  feet: ['footL', 'footR'],
   landStart: 0,
   jumpAirborne: 0.3,
 };

@@ -367,3 +367,139 @@ body {
   font-weight: 700;
   letter-spacing: 0.08em;
 }
+
+/* --- Gear menu ------------------------------------------------------------ */
+#gear {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(8, 12, 20, 0.62);
+  backdrop-filter: blur(3px);
+  z-index: 20;
+  font-family: inherit;
+  color: #f4ecd8;
+}
+#gear[hidden] {
+  display: none;
+}
+#gear .panel {
+  width: min(920px, 92vw);
+  padding: 22px 26px;
+  background: linear-gradient(180deg, rgba(40, 34, 28, 0.96), rgba(22, 20, 18, 0.96));
+  border: 2px solid #c98a3a;
+  border-radius: 10px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
+}
+#gear .title {
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: 4px;
+  color: #ffcf7a;
+  margin-bottom: 14px;
+}
+#gear .cols {
+  display: grid;
+  grid-template-columns: 300px 1fr;
+  gap: 26px;
+}
+#gear .gauge {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+  font-size: 13px;
+  font-weight: 700;
+}
+#gear .gauge span {
+  width: 64px;
+}
+#gear .cells {
+  display: flex;
+  gap: 3px;
+}
+#gear .cells i {
+  width: 22px;
+  height: 14px;
+  background: #3a332c;
+  border: 1px solid #7a6a55;
+}
+#gear .cells i.on {
+  background: #ffb24a;
+}
+#gear .cells i.up {
+  background: #7cff6a;
+}
+#gear .cells i.down {
+  background: #ff5a4a;
+}
+#gear .readout {
+  font-size: 12px;
+  opacity: 0.8;
+  margin: 10px 0 14px;
+}
+#gear .slots {
+  display: grid;
+  gap: 6px;
+}
+#gear .slot {
+  padding: 6px 10px;
+  border: 1px dashed #8a7458;
+  border-radius: 4px;
+  font-size: 13px;
+}
+#gear .head {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 2px;
+  color: #ffcf7a;
+  margin: 4px 0 6px;
+  text-transform: uppercase;
+}
+#gear .row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 5px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 14px;
+}
+#gear .row.sel {
+  background: rgba(255, 178, 74, 0.2);
+  outline: 1px solid #ffb24a;
+}
+#gear .row .nm {
+  min-width: 140px;
+  font-weight: 700;
+}
+#gear .row .mods {
+  font-size: 12px;
+  opacity: 0.9;
+}
+#gear .plus {
+  color: #9cff8a;
+  font-weight: 700;
+}
+#gear .minus {
+  color: #ff8a7a;
+  font-weight: 700;
+}
+#gear .empty {
+  font-size: 13px;
+  opacity: 0.7;
+  padding: 4px 8px 10px;
+}
+#gear .desc {
+  margin-top: 16px;
+  min-height: 20px;
+  font-size: 14px;
+  font-style: italic;
+  opacity: 0.9;
+}
+#gear .hint {
+  margin-top: 10px;
+  font-size: 11px;
+  opacity: 0.6;
+}

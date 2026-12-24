@@ -43,7 +43,8 @@ const CAST: Cast[] = [
   { key: 'wren', name: S.WREN, look: 'traveler', height: 0.94, at: [-21, 246], yaw: Math.PI / 2, wander: 1.5 },
   { key: 'rook', name: S.ROOK, look: 'elder', height: 0.97, at: [-136, 172.4], yaw: 0, wander: 0 },
   { key: 'hollis', name: S.HOLLIS, look: 'baker', height: 1.05, at: [97, 195], yaw: -Math.PI / 2, wander: 1 },
-  { key: 'vane', name: S.VANE, look: 'guard', height: 1.02, at: [0, 346], yaw: Math.PI, wander: 0 },
+  // In front of the observatory steps, on the plaza (its plinth at z 345-347 is out of reach).
+  { key: 'vane', name: S.VANE, look: 'guard', height: 1.02, at: [0, 341.5], yaw: Math.PI, wander: 0 },
 ];
 
 /** Story progress lives in shared flags, so it saves with everything else. */

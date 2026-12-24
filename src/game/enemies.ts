@@ -15,7 +15,7 @@ export interface EnemyContext {
   shots: EnemyShots;
   pickups: Pickups;
   /** Junk for the repair shop; Gravens sometimes leave a piece behind. */
-  junk?: { dropRandom(pos: THREE.Vector3): void };
+  junk?: { dropRandom(pos: THREE.Vector3): void; drop?(pos: THREE.Vector3, id: string): void };
 }
 
 const tmp = new THREE.Vector3();
@@ -73,7 +73,9 @@ export abstract class Enemy implements Target {
     screen.kick({ shake: 0.2, aberration: 0.4 });
     this.ctx.pickups.dropChits(this.center, this.reward);
     if (Math.random() < 0.3) this.ctx.pickups.dropHealth(this.center, 10);
-    if (Math.random() < 0.35) this.ctx.junk?.dropRandom(this.center);
+    // Gravens are ruin-born: now and then one leaves a Humming Stone behind.
+    if (Math.random() < 0.05) this.ctx.junk?.drop?.(this.center, 'junk.humming-stone');
+    else if (Math.random() < 0.35) this.ctx.junk?.dropRandom(this.center);
     this.ctx.scene.remove(this.root);
   }
 

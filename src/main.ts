@@ -18,6 +18,7 @@ import { Pickups } from './game/pickups';
 import { type Enemy, type EnemyContext, Flyer, Hopper, Turret } from './game/enemies';
 import { Boss, BOSS_NAME } from './game/boss';
 import { buildRuinInterior, ORIGIN } from './game/level/ruinInterior';
+import { buildUnderground, type Environment } from './game/underground';
 import { RUIN } from './game/level/layout';
 import { SPECIAL_MAX } from './game/player';
 import { CHARACTERS, type CharacterId } from './game/characters';
@@ -55,7 +56,7 @@ const SUN_OFFSET = new THREE.Vector3(30, 46, -14);
 const TITLE_SUN = new THREE.Vector3(26, 40, 34);
 
 // Everything below builds straight from the Blender models, so fetch them first.
-await Promise.all([loadScenery(['crash', 'nature', 'town', 'ruin', 'gravens', 'items']), loadCharacters('kit'), loadCharacters('folk')]);
+await Promise.all([loadScenery(['crash', 'nature', 'town', 'ruin', 'gravens', 'items', 'sewer']), loadCharacters('kit'), loadCharacters('folk')]);
 document.getElementById('loading')?.remove();
 
 const world = new CollisionWorld();
@@ -65,17 +66,21 @@ const ruin = buildRuinInterior(scene, world);
 // Outdoors and underground share one scene; swap the sky, fog and light.
 const fieldSky = { background: scene.background, fog: scene.fog };
 const ruinSky = { background: new THREE.Color(0x07080d), fog: new THREE.Fog(0x0b0f1a, 14, 60) };
-function setEnvironment(inside: boolean) {
-  const sky = inside ? ruinSky : fieldSky;
+const runnelsSky = { background: new THREE.Color(0x0d0907), fog: new THREE.Fog(0x16100b, 12, 55) };
+function setEnvironment(env: Environment | boolean) {
+  const kind: Environment = env === true ? 'ruin' : env === false ? 'field' : env;
+  const inside = kind !== 'field';
+  const drains = kind === 'runnels';
+  const sky = drains ? runnelsSky : inside ? ruinSky : fieldSky;
   scene.background = sky.background;
   scene.fog = sky.fog;
-  hemi.color.set(inside ? 0x8aa0c8 : 0xcfe8ff);
-  hemi.groundColor.set(inside ? 0x2a2430 : 0x8a9a6a);
+  hemi.color.set(drains ? 0xd8b48a : inside ? 0x8aa0c8 : 0xcfe8ff);
+  hemi.groundColor.set(drains ? 0x30261c : inside ? 0x2a2430 : 0x8a9a6a);
   hemi.intensity = inside ? 1.7 : 1.55;
-  sun.intensity = inside ? 1.5 : 2.2;
-  surroundings.sky.value.set(inside ? 0x4f86a8 : 0x9fd4ff);
-  surroundings.ground.value.set(inside ? 0x2a2630 : 0x6f7f4c);
-  surroundings.rim.value.set(inside ? 0x7fe4ff : 0xdff1ff);
+  sun.intensity = drains ? 1.2 : inside ? 1.5 : 2.2;
+  surroundings.sky.value.set(drains ? 0xa8875a : inside ? 0x4f86a8 : 0x9fd4ff);
+  surroundings.ground.value.set(drains ? 0x2e2418 : inside ? 0x2a2630 : 0x6f7f4c);
+  surroundings.rim.value.set(drains ? 0xffcf8a : inside ? 0x7fe4ff : 0xdff1ff);
 }
 
 const effects = new Effects(scene);
@@ -93,6 +98,19 @@ const enemies: Enemy[] = [
 ];
 targets.push(...enemies);
 for (const p of ruin.healSpots) pickups.dropHealth(p.clone().setY(p.y + 0.4), 30, true);
+
+// --- Below the city: the Runnels and the Undervault ------------------------
+const under = buildUnderground(scene, world, enemyCtx, targets, {
+  travel,
+  place(pos, yaw) {
+    player!.place(pos, yaw);
+    cam.yaw = yaw;
+    cam.cut();
+  },
+  setEnvironment,
+  showArea,
+  say: (title, lines) => openDialog(title, lines),
+});
 
 // --- The boss -------------------------------------------------------------
 const minions: Enemy[] = [];
@@ -320,7 +338,7 @@ function nearestInteraction(p: THREE.Vector3) {
   }
   if (!doorOpen && p.distanceTo(level.ruinDoorFront) < 3.2) best = { label: 'Inspect the door', act: () => openDialog('Ruin door', RUIN_LINES) };
   if (!chestOpen && p.distanceTo(ruin.chestSpot) < 2.2) best = { label: 'Open the chest', act: openChest };
-  return best;
+  return under.interaction(p) ?? best;
 }
 
 // --- Area names and the can-in-fountain challenge -------------------------
@@ -381,9 +399,10 @@ function retry() {
     ruin.setGate(false);
   }
   p.revive();
-  const spot = reachedCheckpoint ? ruin.checkpoint : ruin.entry;
-  p.place(spot, 0);
-  cam.yaw = 0;
+  const below = under.respawn(p.pos);
+  const spot = below ? below.pos : reachedCheckpoint ? ruin.checkpoint : ruin.entry;
+  p.place(spot, below ? below.yaw : 0);
+  cam.yaw = below ? below.yaw : 0;
   cam.cut();
 }
 function collectCore() {
@@ -526,6 +545,9 @@ function updatePlay(state: InputState, elapsed: number) {
       for (const e of enemies) e.update(dt, p);
       boss.update(dt, p);
       shots.update(dt, p);
+    } else if (under.contains(p.pos)) {
+      under.step(dt, p);
+      shots.update(dt, p);
     }
     pickups.update(dt, p, time);
     projectiles.update(dt);
@@ -600,7 +622,8 @@ function updatePlay(state: InputState, elapsed: number) {
   // Area names, music and ambience.
   const inMarket = level.inMarket(p.pos);
   const nearRuin = p.pos.distanceTo(level.ruinDoorFront) < 14;
-  const area = inRuin
+  under.frame(elapsed, time, p);
+  const area = under.area(p.pos) ?? (inRuin
     ? 'ANCIENT RUIN'
     : inMarket
       ? 'SAFFRON RISE'
@@ -608,13 +631,14 @@ function updatePlay(state: InputState, elapsed: number) {
         ? 'RUIN ENTRANCE'
         : p.pos.z < 30
           ? 'CRASH SITE'
-          : 'SOUTH FIELD PATH';
+          : 'SOUTH FIELD PATH');
   if (area !== lastArea) {
     if (lastArea) showArea(area);
     lastArea = area;
   }
-  music.play(inRuin ? (boss.active ? bossTheme : mode === 'victory' ? null : ruinTheme) : inMarket ? marketTheme : null);
-  ambience.update(inRuin ? 0 : inMarket ? 0.25 : 1);
+  const belowSong = under.music(p.pos);
+  music.play(belowSong ? belowSong : inRuin ? (boss.active ? bossTheme : mode === 'victory' ? null : ruinTheme) : inMarket ? marketTheme : null);
+  ambience.update(inRuin || belowSong ? 0 : inMarket ? 0.25 : 1);
 
   sun.position.copy(p.pos).add(SUN_OFFSET);
   sun.target.position.copy(p.pos);
@@ -681,6 +705,7 @@ Object.assign(window, {
     startGame,
     advanceDialog,
     ruin,
+    under,
     music,
     boss,
     enemies,

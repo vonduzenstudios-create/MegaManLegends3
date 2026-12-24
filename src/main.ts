@@ -592,9 +592,14 @@ function updatePlay(state: InputState, elapsed: number) {
   // Area names, music and ambience.
   const inMarket = level.inMarket(p.pos);
   const nearRuin = p.pos.distanceTo(level.ruinDoorFront) < 14;
+  const district = inRuin ? null : level.districtAt(p.pos);
   const area = inRuin
     ? 'ANCIENT RUIN'
-    : inMarket
+    : district
+      ? district
+      : p.pos.z > 196 || Math.abs(p.pos.x) > 40
+        ? 'CITY OUTSKIRTS'
+        : inMarket
       ? 'SAFFRON RISE'
       : nearRuin
         ? 'RUIN ENTRANCE'
@@ -651,6 +656,7 @@ function frame(now: number) {
   }
 
   updateHud();
+  level.drawDistance.update(camera.position);
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }

@@ -10,7 +10,7 @@ export class Ambience {
   update(level: number) {
     const graph = audioGraph();
     if (!graph) return;
-    const { ctx, master, noiseBuffer } = graph;
+    const { ctx, ambience: master, noiseBuffer } = graph;
     if (!this.gain) {
       this.gain = ctx.createGain();
       this.gain.gain.value = 0;

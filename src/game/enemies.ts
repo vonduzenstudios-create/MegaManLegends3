@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { CollisionWorld } from '../engine/collision';
 import { sfx } from '../engine/audio';
+import { screen } from '../engine/render';
 import { model } from '../engine/models';
 import type { Effects } from './effects';
 import type { Pickups } from './pickups';
@@ -64,7 +65,10 @@ export abstract class Enemy implements Target {
   die() {
     this.alive = false;
     this.ctx.effects.explosion(this.center);
-    sfx.explode();
+    this.ctx.effects.burst(this.center, { count: 10, color: 0xe8eef8, speed: 7, size: 0.12, life: 0.9, gravity: -14, hot: 1 });
+    sfx.explode(this.center);
+    sfx.crack(this.center);
+    screen.kick({ shake: 0.2, aberration: 0.4 });
     this.ctx.pickups.dropChits(this.center, this.reward);
     if (Math.random() < 0.3) this.ctx.pickups.dropHealth(this.center, 10);
     this.ctx.scene.remove(this.root);
@@ -200,7 +204,7 @@ export class Turret extends Enemy {
         this.burstTimer = 0.22;
         const aim = new THREE.Vector3(victim.pos.x, victim.pos.y + 0.8, victim.pos.z).sub(this.muzzle).normalize();
         this.ctx.shots.fire(this.muzzle, aim.multiplyScalar(10), { damage: 12 });
-        sfx.enemyShot();
+        sfx.enemyShot(this.center);
       }
     }
     // The lantern swells before a burst.
@@ -256,7 +260,7 @@ export class Flyer extends Enemy {
         this.diveTimer = 2.5 + Math.random() * 1.5;
         this.diving = 0.9;
         this.vel.set(victim.pos.x, victim.pos.y + 0.8, victim.pos.z).sub(this.pos).normalize().multiplyScalar(10);
-        sfx.enemyShot();
+        sfx.enemyShot(this.center);
       }
       this.angle += dt * 0.9;
       goal.set(victim.pos.x + Math.cos(this.angle) * 4.5, victim.pos.y + 2.8, victim.pos.z + Math.sin(this.angle) * 4.5);

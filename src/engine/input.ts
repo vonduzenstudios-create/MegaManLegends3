@@ -13,6 +13,7 @@ export interface InputState {
   lockOn: boolean; // held
   talk: boolean; // pressed this tick
   special: boolean; // pressed this tick
+  skate: boolean; // pressed this tick: put the jet skates on or take them off
   /** Menu navigation, pressed this tick. */
   left: boolean;
   right: boolean;
@@ -35,7 +36,7 @@ export class Input {
   private mouseButtons = new Set<number>();
   private mouseDX = 0;
   private mouseDY = 0;
-  private prev = { jump: false, fire: false, kick: false, talk: false, special: false, left: false, right: false, confirm: false };
+  private prev = { jump: false, fire: false, kick: false, talk: false, special: false, skate: false, left: false, right: false, confirm: false };
   pointerLocked = false;
 
   constructor(canvas: HTMLCanvasElement) {
@@ -92,6 +93,7 @@ export class Input {
     let lockOn = this.mouseButtons.has(2) || k('ShiftLeft');
     let talk = k('KeyF');
     let special = k('KeyQ') || this.mouseButtons.has(1);
+    let skate = k('KeyC') || k('ControlLeft');
     let left = k('ArrowLeft') || k('KeyA');
     let right = k('ArrowRight') || k('KeyD');
     let confirm = k('Enter') || k('Space');
@@ -114,6 +116,8 @@ export class Input {
       lockOn ||= b(6) || b(4);
       talk ||= b(3);
       special ||= b(5);
+      // Left stick click, or D-pad down.
+      skate ||= b(10) || b(13);
       confirm ||= b(0) || b(9);
       left ||= b(14) || (pad.axes[0] ?? 0) < -0.5;
       right ||= b(15) || (pad.axes[0] ?? 0) > 0.5;
@@ -138,11 +142,12 @@ export class Input {
       lockOn,
       talk: talk && !this.prev.talk,
       special: special && !this.prev.special,
+      skate: skate && !this.prev.skate,
       left: left && !this.prev.left,
       right: right && !this.prev.right,
       confirm: confirm && !this.prev.confirm,
     };
-    this.prev = { jump, fire, kick, talk, special, left, right, confirm };
+    this.prev = { jump, fire, kick, talk, special, skate, left, right, confirm };
     this.tapped.clear();
     return state;
   }

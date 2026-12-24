@@ -28,6 +28,9 @@ export interface ClipRigSpec {
   /** Where the landing clip hits the ground, and where the jump is airborne. */
   landStart: number;
   jumpAirborne: number;
+  /** Hip bone (moved down for the skate crouch) and ankle bones (kept level on skates). */
+  hips?: string;
+  feet?: [string, string];
 }
 
 export interface ClipModel {
@@ -156,6 +159,12 @@ class ClipAnimator {
   private leanRoll = 0;
   private lookYaw = 0;
   private lookPitch = 0;
+  private skateW = 0;
+  private plantW = 0;
+  private readonly hips: THREE.Bone | null = null;
+  private readonly hipsRest = new THREE.Vector3();
+  private readonly feet: { bone: THREE.Bone; restDir: THREE.Vector3 }[] = [];
+  private ankleRest = 0.07;
   private readonly prevVel = new THREE.Vector3();
   private readonly tmpQ = new THREE.Quaternion();
   private readonly tmpQ2 = new THREE.Quaternion();
@@ -209,6 +218,21 @@ class ClipAnimator {
     this.headBone = bone(spec.bones.head);
     this.shoulderL = bone(spec.shoulderL);
     this.shoulderLRest = this.shoulderL.quaternion.clone();
+    if (spec.hips) {
+      this.hips = bone(spec.hips);
+      this.hipsRest.copy(this.hips.position);
+    }
+    if (spec.feet) {
+      let low = Infinity;
+      for (const name of spec.feet) {
+        const b = bone(name);
+        const restDir = new THREE.Vector3(0, 1, 0).applyQuaternion(restInRoot(b));
+        this.feet.push({ bone: b, restDir });
+        low = Math.min(low, rig.root.worldToLocal(b.getWorldPosition(new THREE.Vector3())).y);
+      }
+      this.ankleRest = low;
+      rig.root.userData.ankleHeight = low;
+    }
     for (const { bones, gains, back, flutter } of spec.chains) {
       const phase = Math.random() * 6;
       bones.forEach((name, i) => {
@@ -263,8 +287,11 @@ class ClipAnimator {
         a('idleLook').reset();
       }
       if (this.looking && run > 0.2) this.looking = false;
-      target.set(this.looking ? 'idleLook' : 'idle', 1 - run);
-      target.set('run', run);
+      // On skates the legs come from the game's stance, over a standing base.
+      const sk = state.skate ?? 0;
+      const runW = run * (1 - sk);
+      target.set(this.looking && sk < 0.5 ? 'idleLook' : 'idle', 1 - runW);
+      target.set('run', runW);
       a('run').timeScale = 0.75 + 0.45 * state.speed;
     } else {
       this.looking = false;
@@ -284,6 +311,8 @@ class ClipAnimator {
     if (sum > 1e-4 && Math.abs(sum - 1) > 1e-3) {
       for (const [name, action] of this.actions) action.setEffectiveWeight(this.weights.get(name)! / sum);
     }
+    // Clips without a hip track would otherwise keep last frame's crouch.
+    if (this.hips) this.hips.position.copy(this.hipsRest);
     this.mixer.update(dt);
 
     // --- Layers on top of the clips ---
@@ -300,11 +329,46 @@ class ClipAnimator {
     this.aimW = approach(this.aimW, state.aiming && state.kick < 0 && !state.hurt && !state.dead ? 1 : 0, dt / 0.08);
     this.kickW = approach(this.kickW, state.kick >= 0 ? 1 : 0, dt / 0.06);
     this.hurtW = approach(this.hurtW, state.hurt || state.dead ? 1 : 0, dt / 0.08);
+    this.skateW = approach(this.skateW, state.skate ?? 0, dt / 0.12);
+    this.plantW = approach(this.plantW, (state.skate ?? 0) > 0.5 && state.grounded ? 1 : 0, dt / 0.12);
 
     this.lean(state, vz, ax, az, dt);
     this.look(state, yaw, dt);
     this.borrowProxies();
+    this.plantOnSkates(state.skateLift ?? 0);
     this.swingHair(state, vx, vz, dt);
+  }
+
+  /**
+   * On skates: drop the hips so the lowest ankle rides at skate height, and
+   * keep the feet level on the frames whatever the knees are doing.
+   */
+  private plantOnSkates(lift: number) {
+    if (this.skateW < 1e-3 || !this.feet.length) return;
+    const root = this.rig.root;
+    root.updateMatrixWorld(true);
+    const rootQ = root.getWorldQuaternion(new THREE.Quaternion());
+    const rootQInv = rootQ.clone().invert();
+    if (this.hips && this.plantW > 1e-3) {
+      let low = Infinity;
+      for (const f of this.feet) low = Math.min(low, root.worldToLocal(f.bone.getWorldPosition(this.tmpV)).y);
+      const dy = (this.ankleRest + lift - low) * this.plantW;
+      // Root-space offset into the hips' parent space.
+      const parent = this.hips.parent!;
+      const a = parent.worldToLocal(root.localToWorld(new THREE.Vector3(0, 0, 0)));
+      const b = parent.worldToLocal(root.localToWorld(new THREE.Vector3(0, dy, 0)));
+      this.hips.position.add(b.sub(a));
+      root.updateMatrixWorld(true);
+    }
+    for (const f of this.feet) {
+      const world = f.bone.getWorldQuaternion(new THREE.Quaternion());
+      const cur = new THREE.Vector3(0, 1, 0).applyQuaternion(rootQInv.clone().multiply(world));
+      const fix = new THREE.Quaternion().setFromUnitVectors(cur, f.restDir);
+      fix.slerp(new THREE.Quaternion(), 1 - this.skateW);
+      const parentWorld = f.bone.parent!.getWorldQuaternion(new THREE.Quaternion());
+      const deltaWorld = rootQ.clone().multiply(fix).multiply(rootQInv);
+      f.bone.quaternion.premultiply(parentWorld).premultiply(deltaWorld).premultiply(parentWorld.invert());
+    }
   }
 
   /** Lean the torso into acceleration, bank into turns, pitch with the jump. */
@@ -355,6 +419,12 @@ class ClipAnimator {
     if (this.aimW > 1e-3) this.shoulderL.quaternion.slerp(this.shoulderLRest, this.aimW);
     o('armL', this.aimW);
     o('forearmL', this.aimW);
+    // Skating stance: legs, lean and arm swing from the game.
+    for (const j of ['legL', 'legR', 'shinL', 'shinR', 'torso', 'armR', 'forearmR'] as const) o(j, this.skateW);
+    if (this.aimW < 0.5) {
+      o('armL', this.skateW);
+      o('forearmL', this.skateW);
+    }
     // Kick: legs, lean and the counter-swinging arms all come from the game.
     o('legR', this.kickW);
     o('shinR', this.kickW);

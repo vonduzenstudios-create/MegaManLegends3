@@ -133,3 +133,58 @@ export function flagstoneMaterial() {
     {},
   );
 }
+
+/** West Town's unpaved ground: packed dirt with ruts, stones and dark puddles. */
+export function dirtMaterial() {
+  return patterned(
+    'dirt',
+    /* glsl */ `
+      vec2 g = vPave.xz;
+      vec2 c = floor(g * 0.6);
+      vec2 f = fract(g * 0.6);
+      float n = mix(mix(pHash(c), pHash(c + vec2(1, 0)), f.x), mix(pHash(c + vec2(0, 1)), pHash(c + vec2(1, 1)), f.x), f.y);
+      vec3 col = mix(vec3(0.36, 0.29, 0.22), vec3(0.47, 0.38, 0.28), n);
+      col *= 0.9 + 0.2 * pHash(floor(g * 1.7));
+      // Ruts along the lane.
+      float rut = smoothstep(0.35, 0.0, abs(abs(g.y - 176.0) - 1.1)) * step(abs(g.y - 176.0), 3.0);
+      col *= 1.0 - 0.18 * rut;
+      // Puddles in the low spots.
+      vec2 pc = floor(g / 7.0);
+      vec2 pp = (vec2(pHash(pc), pHash(pc + 3.1)) * 0.6 + 0.2) * 7.0;
+      float puddle = step(0.45, pHash(pc + 9.0)) * (1.0 - smoothstep(0.9, 1.1, length(mod(g, 7.0) - pp) / (0.8 + pHash(pc + 5.0) * 1.2)));
+      col = mix(col, vec3(0.20, 0.24, 0.28), puddle * 0.9);
+      // Pebbles.
+      vec2 sc = floor(g * 3.0);
+      float st = step(0.86, pHash(sc)) * (1.0 - smoothstep(0.18, 0.24, length(fract(g * 3.0) - 0.5)));
+      col = mix(col, vec3(0.66, 0.62, 0.56), st * (1.0 - puddle));
+      diffuseColor.rgb = col;
+    `,
+    {},
+  );
+}
+
+/** Uptown's polished marble: big pale slabs with gold inlaid joints and a star in each square. */
+export function marbleMaterial() {
+  return patterned(
+    'marble',
+    /* glsl */ `
+      vec2 g = vPave.xz / 2.4;
+      vec2 id = floor(g);
+      vec2 f = fract(g);
+      vec2 s = stone(f, vec2(2.4), 0.025);
+      float h = pHash(id);
+      vec3 c = mod(id.x + id.y, 2.0) < 0.5 ? vec3(0.95, 0.94, 0.91) : vec3(0.86, 0.85, 0.84);
+      // Soft veins.
+      float v = sin((vPave.x + vPave.z * 0.6) * 1.7 + sin(vPave.z * 0.9 + h * 6.0) * 2.0);
+      c *= 1.0 - 0.05 * smoothstep(0.85, 1.0, v);
+      // A gilded star where four slabs meet every few squares.
+      vec2 big = fract(vPave.xz / 9.6) - 0.5;
+      float a = atan(big.y, big.x);
+      float star = 1.0 - smoothstep(0.0, 0.01, length(big) - 0.06 * (0.55 + 0.45 * cos(a * 8.0)));
+      c = mix(c, vec3(0.92, 0.72, 0.28), star);
+      c *= 1.0 + 0.06 * s.y;
+      diffuseColor.rgb = mix(vec3(0.90, 0.70, 0.30), c, s.x);
+    `,
+    {},
+  );
+}

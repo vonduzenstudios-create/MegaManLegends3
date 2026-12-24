@@ -36,13 +36,22 @@ export const SPECS: Record<string, BuildingSpec> = {
   wt_shed0: { w: 8, d: 6, h: 3.6, top: 4.8, wall: 0x9a8468, roof: 0xa85a32 },
   wt_shed1: { w: 6, d: 5, h: 3.6, top: 4.8, wall: 0x7e8a84, roof: 0x8c96a0 },
   wt_shed2: { w: 7, d: 6, h: 3.6, top: 4.8, wall: 0xa07258, roof: 0x7a8a6a },
+  wt_shack0: { w: 4.5, d: 4, h: 2.8, top: 3.4, wall: 0x8a6a4a, roof: 0xa85a32 },
+  wt_shack1: { w: 4, d: 3.5, h: 2.8, top: 3.4, wall: 0x7a5e44, roof: 0x8c96a0 },
+  wt_shack2: { w: 5, d: 4, h: 2.8, top: 3.4, wall: 0x9a7a58, roof: 0x7a8a6a },
+  wt_shack3: { w: 3.5, d: 3.5, h: 2.8, top: 3.4, wall: 0x6e5a48, roof: 0xa06a40 },
+  wt_shack4: { w: 4.5, d: 3.5, h: 2.8, top: 3.4, wall: 0x8a6a4a, roof: 0x8c96a0 },
+  up_tower0: { w: 11, d: 11, h: 32.2, top: 37, wall: 0x6fa8c8, roof: 0xe8b840 },
+  up_tower1: { w: 9, d: 9, h: 25.8, top: 30.6, wall: 0x88b8a8, roof: 0xe8b840 },
 };
 
 /** The building types each district fills its streets with. */
 const PALETTE: Record<DistrictId, string[]> = {
   downtown: ['dt_trade0', 'dt_trade1', 'dt_trade2', 'dt_trade3', 'dt_trade4'],
-  uptown: ['up_villa0', 'up_villa1', 'up_manor', 'up_terrace'],
-  west: ['wt_shed0', 'wt_shed1', 'wt_shed2', 'wt_cottage', 'wt_warehouse'],
+  // Glitz: glass-and-gold towers among the villas.
+  uptown: ['up_tower0', 'up_villa0', 'up_tower1', 'up_manor', 'up_villa1', 'up_tower0', 'up_terrace'],
+  // The poor quarter: shacks of scrap, a few old sheds and cottages.
+  west: ['wt_shack0', 'wt_shack1', 'wt_shack2', 'wt_shack3', 'wt_shack4', 'wt_shack0', 'wt_shack2', 'wt_shed1', 'wt_cottage'],
   east: ['et_house0', 'et_house1', 'et_row', 'et_house0', 'et_row'],
 };
 
@@ -73,8 +82,13 @@ const FRONTAGES: Record<DistrictId, Frontage[]> = {
     { a: [31, 346], b: [31, 368], yaw: -Math.PI / 2 },
   ],
   west: [
-    { a: [-84, 181], b: [-145, 181], yaw: Math.PI },
-    { a: [-84, 171], b: [-145, 171], yaw: 0 },
+    // Shacks crowd both sides of Yard Lane and the alleys behind it.
+    { a: [-84, 180.5], b: [-145, 180.5], yaw: Math.PI },
+    { a: [-84, 171.5], b: [-145, 171.5], yaw: 0 },
+    { a: [-84, 191], b: [-130, 191], yaw: Math.PI },
+    { a: [-84, 187], b: [-130, 187], yaw: 0 },
+    { a: [-84, 199], b: [-100, 199], yaw: 0 },
+    { a: [-84, 164], b: [-116, 164], yaw: Math.PI },
   ],
   east: [
     { a: [84, 181], b: [145, 181], yaw: Math.PI },
@@ -94,8 +108,14 @@ function keepClear(id: DistrictId): [number, number, number, number][] {
     out.push([0, 289, 11, 9]); // the Exchange
     out.push([36, 290, 10, 12]); // foot of the uptown ramp
   }
-  if (id === 'uptown') out.push([-28, 333, 7, 8], [0, 357, 5, 5], [17, 352, 3, 3]); // ramp top, observatory, gazebo
-  if (id === 'west') out.push([-124, 157, 7.5, 5.5], [-141, 160, 2.5, 6.5], [-108, 200, 3, 3], [-91, 199.5, 7.5, 5.5]);
+  if (id === 'uptown') out.push([-28, 333, 7, 8], [0, 357, 5, 5], [17, 354, 5.5, 5.5], [-17, 356, 3, 3], [0, 346, 2, 2]); // ramp top, observatory, fountain, gazebo, statue
+  if (id === 'west') {
+    out.push([-124, 157, 7.5, 5.5], [-141, 160, 2.5, 6.5], [-108, 200, 3, 3]);
+    // Yard clutter and washing lines (see index.ts).
+    for (const [x, z] of [[-112, 154], [-92, 154], [-138, 168], [-133, 152], [-145, 190], [-120, 204], [-142, 203], [-104, 154], [-140, 184], [-88, 204], [-112, 160],
+      [-96, 157], [-131, 197], [-86, 196], [-146, 172], [-145, 160], [-114, 204], [-90, 162], [-125, 185], [-100, 166], [-93, 186], [-138, 160], [-117, 196]]) out.push([x, z, 2.2, 2.2]);
+    out.push([-100, 184.3, 5, 1], [-125.5, 167.8, 4.5, 1], [-90, 198, 1, 4]);
+  }
   if (id === 'east') out.push([92, 201, 3.5, 3.5], [124, 200, 3.5, 3.5], [141, 192, 3.5, 3.5], [116, 157, 5.5, 3.5], [103, 156, 1.5, 1.5], [127, 154, 1.5, 1.5]);
   return out;
 }

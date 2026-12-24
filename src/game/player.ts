@@ -41,7 +41,7 @@ export class Player {
   yaw = 0;
   grounded = true;
   life: number;
-  readonly maxLife: number;
+  maxLife: number;
   lockTarget: Target | null = null;
   /** Twin Seekers: unlocked from the chest in the ruin. */
   hasSpecial = false;

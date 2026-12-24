@@ -30,7 +30,6 @@ import { Folk } from './game/folkModel';
 import { loadCharacters, loadScenery, model, surroundings } from './engine/models';
 import type { Kickable, Target } from './game/types';
 import { game } from './game/state';
-import { spareValue } from './game/weapons/catalogue';
 import { GearMenu } from './game/ui/gearMenu';
 import { RepairShop, SHOP_NAME } from './game/shop';
 import { buildStorefront } from './game/shop/storefront';
@@ -440,13 +439,15 @@ function openChest() {
 }
 
 function nearestInteraction(p: THREE.Vector3) {
-  let best: { label: string; act: () => void } | null = null;
+  type Option = { label: string; act: () => void };
+  let best: Option | null = null;
+  let talking: Option | null = null;
   let bestDist = TALK_RANGE;
   for (const n of npcs) {
     const d = Math.hypot(n.pos.x - p.x, n.pos.z - p.z);
     if (d < bestDist && Math.abs(n.pos.y - p.y) < 1.5) {
       bestDist = d;
-      best = {
+      best = talking = {
         label: `Talk to ${n.name}`,
         act: () => {
           if (!story.talk(n)) openDialog(n.name, n.lines, n);
@@ -462,7 +463,10 @@ function nearestInteraction(p: THREE.Vector3) {
   const inShop = shop.interaction(p);
   if (inShop) best = inShop;
   if (!best) best = street.interaction(p, openDialog);
-  return under.interaction(p) ?? best;
+  // A manhole or stairway wins, unless someone is standing closer than it.
+  const below = under.interaction(p);
+  if (below && !(talking && best === talking && bestDist < (below.dist ?? Infinity))) return below;
+  return best;
 }
 
 // --- Area names and the can-in-fountain challenge -------------------------
@@ -553,18 +557,11 @@ function collectCore() {
       game.unlockSpecial('special.kiln-mortar');
       found.push('the Kiln Mortar');
     }
-    if (game.has('part.lodestar-core')) {
-      const chits = spareValue('part.lodestar-core');
-      game.addChits(chits);
-      found.push(`a spare Lodestar Core, worth ${chits} Chits`);
-    } else {
-      game.give('part.lodestar-core');
-      found.push('a Lodestar Core part');
-    }
+    // The Lodestar Core itself waits in the Undervault reliquary; the story leads there.
   }
   const mins = Math.floor(playTime / 60);
   const secs = Math.floor(playTime % 60).toString().padStart(2, '0');
-  const loot = found.length ? `\n\nFound in the core housing: ${found.join(' and ')}. Press R to switch specials, Tab to fit parts.` : '';
+  const loot = found.length ? `\n\nFound in the core housing: ${found.join(' and ')}. Press R to switch specials.` : '';
   showOverlay(
     'GRAVEN CORE RECOVERED',
     `${story.coreFound()}\n\nChits collected: ${pickups.chits}   ·   Time: ${mins}:${secs}${loot}`,

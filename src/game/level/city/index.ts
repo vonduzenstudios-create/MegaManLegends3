@@ -272,7 +272,7 @@ function laundry(g: THREE.Group, collide: Collide, y: number, a: [number, number
     const h = 0.5 + ((i * 37) % 5) * 0.08;
     const cloth = new THREE.Mesh(
       new THREE.PlaneGeometry(0.55, h),
-      new THREE.MeshToonMaterial({ color: colors[(i * 7 + Math.round(a[0])) % colors.length], side: THREE.DoubleSide, gradientMap: celRamp }),
+      new THREE.MeshToonMaterial({ color: colors[(((i * 7 + Math.round(a[0])) % colors.length) + colors.length) % colors.length], side: THREE.DoubleSide, gradientMap: celRamp }),
     );
     cloth.position.set(p.x, p.y - h / 2, p.z);
     cloth.rotation.y = yaw;

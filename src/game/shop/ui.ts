@@ -53,7 +53,7 @@ export function recipeReady(r: Recipe) {
 }
 /** Recipes you could start, with the ones you can finish first. */
 export function knownRecipes() {
-  return RECIPES.filter((r) => recipeKnown(r) && !alreadyHave(r.makes));
+  return RECIPES.filter((r) => recipeKnown(r) && !alreadyHave(r.makes) && (!r.requires || game.has(r.requires)));
 }
 
 function iconFor(r: Reward) {

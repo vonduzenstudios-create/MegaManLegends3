@@ -6,7 +6,9 @@ import type { Victim } from './combat';
 import type { Target } from './types';
 
 export const BOSS_NAME = 'VAULTBACK';
-const MAX_HP = 150;
+// Tuned for the full game: a minute and a half of steady hits with the bare gauntlet,
+// still a fight with a fully fitted one.
+const MAX_HP = 300;
 const BODY_Y = 3.4;
 const RADIUS = 2.4;
 const PORCELAIN = 0xf1eadb;

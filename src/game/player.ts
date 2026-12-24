@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { CollisionWorld } from '../engine/collision';
 import type { InputState } from '../engine/input';
 import { sfx } from '../engine/audio';
+import { screen } from '../engine/render';
 import type { AnimState, PlayerRig } from './playerModel';
 import type { CharacterDef } from './characters';
 import type { Projectiles } from './projectiles';
@@ -107,7 +108,8 @@ export class Player {
     this.vel.set(away.x * 7, 5, away.z * 7);
     this.grounded = false;
     sfx.hurt();
-    this.ctx.effects.burst(this.head, { color: 0xffffff, count: 10, speed: 4 });
+    this.ctx.effects.impact(this.head, 0xffffff);
+    screen.kick({ flash: 0.25, color: 0xff3030, aberration: 1.2, shake: 0.3 });
     return true;
   }
 
@@ -156,7 +158,7 @@ export class Player {
       this.coyote = 0;
       this.grounded = false;
       this.justJumped = true;
-      sfx.jump();
+      sfx.jump(this.pos);
     }
     if (!input.jumpHeld && this.vel.y > 0 && !this.grounded) this.vel.y *= Math.pow(JUMP_CUT, dt * 20);
     this.vel.y -= GRAVITY * dt;
@@ -164,8 +166,10 @@ export class Player {
     const res = this.ctx.world.moveCylinder(this.pos, this.vel, RADIUS, HEIGHT, dt, this.grounded);
     this.landingSpeed = res.landingSpeed;
     if (res.landingSpeed > 6) {
-      sfx.land();
-      this.ctx.effects.dust(this.pos);
+      const hard = Math.min(1, (res.landingSpeed - 6) / 12);
+      sfx.land(this.pos, hard);
+      this.ctx.effects.dust(this.pos, 6 + Math.round(hard * 10));
+      if (hard > 0.5) this.ctx.effects.shockwave(this.pos, { color: 0xd8cfb0, radius: 1.6, life: 0.3 });
     }
     this.grounded = res.grounded;
 

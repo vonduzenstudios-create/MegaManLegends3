@@ -21,7 +21,8 @@ interface Shot {
 const coreGeo = new THREE.SphereGeometry(SHOT_RADIUS, 10, 8);
 const glowGeo = new THREE.SphereGeometry(SHOT_RADIUS * 1.9, 10, 8);
 const coreMat = new THREE.MeshBasicMaterial({ color: 0xffffe0 });
-const glowMat = new THREE.MeshBasicMaterial({ color: 0x9cff5a, transparent: true, opacity: 0.45, depthWrite: false });
+const glowMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0x9cff5a).multiplyScalar(1.8), transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending });
+coreMat.color.multiplyScalar(2.2);
 const MISSILE_SPEED = 20;
 
 export class Projectiles {
@@ -70,7 +71,8 @@ export class Projectiles {
       damage: opts.damage ?? 1,
       homing: opts.homing ?? null,
     });
-    sfx.arcShot();
+    sfx.arcShot(origin);
+    this.effects.muzzle(origin, dir);
   }
 
   update(dt: number) {
@@ -89,24 +91,32 @@ export class Projectiles {
       s.travelled += step;
       if (s.missile) {
         s.group.lookAt(tmp.copy(s.group.position).add(s.vel));
-        if (Math.random() < 0.5) this.effects.burst(s.group.position, { color: 0xdddddd, count: 1, speed: 0.5, size: 0.08, life: 0.4, gravity: 1 });
-      } else s.group.scale.setScalar(1 + Math.sin(s.travelled * 3) * 0.15);
+        this.effects.puff(s.group.position, { color: 0xdddddd, speed: 0.3, size: 0.12, life: 0.5, rise: 0.3, jitter: 0.05 });
+        this.effects.trail(s.group.position, 0xffb050, 0.1, 0.12);
+      } else {
+        s.group.scale.setScalar(1 + Math.sin(s.travelled * 3) * 0.15);
+        this.effects.trail(s.group.position, 0x9cff5a, 0.11, 0.14);
+      }
 
       let dead = false;
       for (const t of this.targets()) {
         if (!t.alive) continue;
         if (s.group.position.distanceToSquared(t.center) < (t.radius + SHOT_RADIUS) ** 2) {
           t.hit(s.damage, s.vel.clone().normalize());
-          if (s.missile) this.effects.explosion(s.group.position);
-          else this.effects.burst(s.group.position, { color: 0xc8ff80, count: 8 });
-          sfx.hit();
+          if (s.missile) {
+            this.effects.explosion(s.group.position, 0.7);
+            sfx.explode(s.group.position, 0.6);
+          } else this.effects.impact(s.group.position, 0xc8ff80);
+          sfx.hit(s.group.position);
           dead = true;
           break;
         }
       }
       if (!dead && this.world.sphereHits(s.group.position, SHOT_RADIUS)) {
-        if (s.missile) this.effects.explosion(s.group.position);
-        else this.effects.burst(s.group.position, { color: 0xc8ff80, count: 6, speed: 3 });
+        if (s.missile) {
+          this.effects.explosion(s.group.position, 0.7);
+          sfx.explode(s.group.position, 0.6);
+        } else this.effects.impact(s.group.position, 0xc8ff80);
         dead = true;
       }
       if (!dead && s.travelled > s.range) {

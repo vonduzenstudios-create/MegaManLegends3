@@ -21,6 +21,9 @@ export const surroundings = {
   rimStrength: { value: 0.34 },
 };
 
+/** How far past white glowing parts go; above 1 they bloom. */
+export const glowStrength = { value: 1.9 };
+
 /** Cel ramp: three clear bands with slightly feathered edges. */
 export const celRamp = (() => {
   const n = 128;
@@ -40,7 +43,18 @@ export const celRamp = (() => {
 })();
 
 function makeSurface(kind: Surface): THREE.Material {
-  if (kind === 'glow') return new THREE.MeshBasicMaterial({ name: kind, vertexColors: true });
+  if (kind === 'glow') {
+    // Glow is pushed past white so the renderer's bloom picks it up.
+    const glow = new THREE.MeshBasicMaterial({ name: kind, vertexColors: true });
+    glow.onBeforeCompile = (shader) => {
+      shader.uniforms.uGlow = glowStrength;
+      shader.fragmentShader = shader.fragmentShader
+        .replace('void main() {', 'uniform float uGlow;\nvoid main() {')
+        .replace('#include <opaque_fragment>', 'outgoingLight *= uGlow;\n#include <opaque_fragment>');
+    };
+    glow.customProgramCacheKey = () => 'surface-glow';
+    return glow;
+  }
   const mat = new THREE.MeshToonMaterial({ name: kind, vertexColors: true, gradientMap: celRamp });
   const gloss = { matte: 0, metal: 0.75, glass: 0.9 }[kind];
   mat.onBeforeCompile = (shader) => {
@@ -258,7 +272,10 @@ export function character(file: string): GLTF {
 
 /** Give one model its own glow material, so it can pulse or change colour. */
 export function ownGlow(root: THREE.Object3D) {
-  const mat = (surface('glow') as THREE.MeshBasicMaterial).clone();
+  const src = surface('glow') as THREE.MeshBasicMaterial;
+  const mat = src.clone();
+  mat.onBeforeCompile = src.onBeforeCompile;
+  mat.customProgramCacheKey = src.customProgramCacheKey;
   root.traverse((o) => {
     const m = o as THREE.Mesh;
     if (m.isMesh && m.material === surface('glow')) m.material = mat;

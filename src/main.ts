@@ -138,9 +138,9 @@ for (const p of ruin.healSpots) pickups.dropHealth(p.clone().setY(p.y + 0.4), 30
  * sure the jet skate parts and a first recipe are findable today.
  */
 function placeJunk() {
-  const ground = (x: number, z: number) => new THREE.Vector3(x, world.groundHeight(x, z), z);
+  const ground = (x: number, z: number) => new THREE.Vector3(x, world.floorAt(x, z, 0.1, 200), z);
   // By the Marigold: a nozzle knocked off in the crash.
-  junk.place(ground(-6, 4), 'junk.thruster-nozzle', 'crash.nozzle');
+  junk.place(ground(-12, 10), 'junk.thruster-nozzle', 'crash.nozzle');
   junk.place(ground(7.5, 15), 'junk.bent-spring', 'crash.spring');
   junk.place(ground(-9, 58), 'junk.copper-snarl', 'path.copper');
   junk.place(ground(8, 104), 'junk.bent-spring', 'path.spring');
@@ -148,6 +148,9 @@ function placeJunk() {
   junk.place(new THREE.Vector3(MARKET.x - 17, MARKET_HEIGHT, MARKET.y - 18), 'junk.dented-kettle', 'market.kettle');
   junk.place(new THREE.Vector3(MARKET.x + 16, MARKET_HEIGHT, MARKET.y + 17), 'junk.cracked-lens', 'market.lens');
   junk.place(new THREE.Vector3(MARKET.x - 18, MARKET_HEIGHT, MARKET.y + 4), 'junk.music-box', 'market.musicbox');
+  // Downtown, by the shop.
+  junk.place(ground(4, 247), 'junk.sooty-cell', 'downtown.cell');
+  junk.place(ground(-4, 268), 'junk.porcelain-shard', 'downtown.shard');
   // The ruin.
   const r = (x: number, z: number, y = 0) => new THREE.Vector3(ORIGIN.x + x, ORIGIN.y + y, ORIGIN.z + z);
   junk.place(r(-2.5, 12), 'junk.gear-clump', 'ruin.gear');

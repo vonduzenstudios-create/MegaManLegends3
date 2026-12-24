@@ -215,18 +215,18 @@ export class RepairShop {
     }
     const full = game.flag(CANTEEN_FLAG) === true;
     this.canteenEl.classList.toggle('empty', !full);
-    this.canteenEl.textContent = full ? '\u25c9 CANTEEN (T / D-pad up)' : '\u25cb Canteen empty: refill at the Rattletrap';
+    this.canteenEl.textContent = full ? '\u25c9 CANTEEN (T / D-pad down)' : '\u25cb Canteen empty: refill at the Rattletrap';
   }
 
-  private padUp = false;
+  private padDown = false;
   update(dt: number, time: number) {
     const p = this.ctx.player();
     this.screen.pollGamepad();
     if (!this.menuOpen) {
       const pad = [...(navigator.getGamepads?.() ?? [])].find((g) => g?.connected);
-      const up = !!pad?.buttons[12]?.pressed;
-      if (up && !this.padUp) this.drinkCanteen();
-      this.padUp = up;
+      const down = !!pad?.buttons[13]?.pressed;
+      if (down && !this.padDown) this.drinkCanteen();
+      this.padDown = down;
     }
     this.junk.update(dt, p, time);
     if (p && this.interior.contains(p.pos)) {

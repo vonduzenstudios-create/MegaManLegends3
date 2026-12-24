@@ -62,7 +62,7 @@ export const GEAR: { id: string; name: string; desc: string }[] = [
   { id: 'skates', name: 'Gale Skates', desc: 'Jet skates built from a thruster and some old wheels.' },
   { id: 'gear.kettle-plating', name: 'Kettle Plating', desc: 'Hammered plates under your jacket. Twenty more life.' },
   { id: 'gear.scrap-magnet', name: 'Scrap Magnet', desc: 'Chits and junk drift to you from much further away.' },
-  { id: 'gear.energy-canteen', name: 'Energy Canteen', desc: 'A canteen of life energy. Drink it with T or the D-pad up; the shop refills it.' },
+  { id: 'gear.energy-canteen', name: 'Energy Canteen', desc: 'A canteen of life energy. Drink it with T or D-pad down; the shop refills it.' },
 ];
 const gearById = new Map(GEAR.map((g) => [g.id, g]));
 

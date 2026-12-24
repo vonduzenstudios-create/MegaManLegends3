@@ -125,8 +125,8 @@ export class Input {
       lockOn ||= b(6) || b(4);
       talk ||= b(3);
       special ||= b(5);
-      // Left stick click, or D-pad down.
-      skate ||= b(10) || b(13);
+      // Left stick click (D-pad down is the shop's canteen).
+      skate ||= b(10);
       confirm ||= b(0) || b(9);
       cycle ||= b(12);
       menu ||= b(8);

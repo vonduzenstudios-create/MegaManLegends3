@@ -68,7 +68,7 @@ export class Player {
   yaw = 0;
   grounded = true;
   life: number;
-  readonly maxLife: number;
+  maxLife: number;
   lockTarget: Target | null = null;
   /** Gauntlet gauges and the shot they make, from the equipped parts. */
   gauges: GaugeSet = gaugesFor(game.parts);

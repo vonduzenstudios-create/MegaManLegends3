@@ -1,0 +1,392 @@
+/* The Rattletrap's counter screen: a scuffed clipboard on a workbench. */
+
+#shop {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(ellipse at center, rgba(20, 12, 6, 0.35), rgba(8, 5, 2, 0.8));
+  color: #2b2016;
+  font-family: 'Trebuchet MS', system-ui, sans-serif;
+  z-index: 20;
+  animation: shop-in 0.22s ease-out;
+}
+#shop[hidden] {
+  display: none;
+}
+@keyframes shop-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) rotate(-0.6deg);
+  }
+}
+
+#shop .board {
+  position: relative;
+  width: min(980px, 94vw);
+  height: min(620px, 86vh);
+  display: grid;
+  grid-template-rows: auto auto 1fr auto;
+  padding: 22px 26px 18px;
+  box-sizing: border-box;
+  background:
+    repeating-linear-gradient(0deg, rgba(120, 90, 50, 0.06) 0 2px, transparent 2px 28px),
+    linear-gradient(160deg, #f3e6c6, #e6d2a6 60%, #d9c08c);
+  border: 10px solid #5a3a20;
+  border-image: linear-gradient(135deg, #6a4628, #3e2614 40%, #7a5230) 1;
+  box-shadow:
+    0 18px 50px rgba(0, 0, 0, 0.6),
+    inset 0 0 60px rgba(120, 80, 30, 0.35);
+  transform: rotate(-0.4deg);
+}
+/* Tape and a bolt, because it's that kind of shop. */
+#shop .board::before,
+#shop .board::after {
+  content: '';
+  position: absolute;
+  width: 110px;
+  height: 26px;
+  background: rgba(240, 230, 180, 0.7);
+  top: -16px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+}
+#shop .board::before {
+  left: 40px;
+  transform: rotate(-6deg);
+}
+#shop .board::after {
+  right: 50px;
+  transform: rotate(4deg);
+}
+
+#shop .head {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  border-bottom: 3px dashed #8a6a40;
+  padding-bottom: 8px;
+}
+#shop .title {
+  font-size: 30px;
+  font-weight: 900;
+  letter-spacing: 2px;
+  color: #a8341e;
+  text-shadow: 1px 1px 0 #f7e8c0, 2px 2px 0 rgba(0, 0, 0, 0.15);
+  transform: rotate(-1.2deg);
+}
+#shop .keeper {
+  flex: 1;
+  font-style: italic;
+  font-size: 15px;
+  color: #5a4630;
+  min-height: 1.3em;
+}
+#shop .wallet {
+  font-size: 20px;
+  font-weight: 800;
+  color: #1e5a3a;
+  white-space: nowrap;
+}
+
+#shop .tabs {
+  display: flex;
+  gap: 6px;
+  margin: 10px 0 8px;
+}
+#shop .tab {
+  padding: 6px 18px;
+  font: inherit;
+  font-weight: 800;
+  font-size: 15px;
+  letter-spacing: 1px;
+  color: #6a5034;
+  background: #d8c08a;
+  border: 2px solid #8a6a40;
+  border-bottom: none;
+  border-radius: 6px 6px 0 0;
+  cursor: pointer;
+}
+#shop .tab.on {
+  background: #fff6dc;
+  color: #a8341e;
+  transform: translateY(2px);
+}
+#shop .tab .n {
+  font-size: 11px;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: #a8341e;
+  color: #fff;
+}
+#shop .hint-keys {
+  margin-left: auto;
+  align-self: center;
+  font-size: 12px;
+  color: #7a6448;
+}
+
+#shop .body {
+  display: grid;
+  grid-template-columns: 1.1fr 1fr;
+  gap: 18px;
+  min-height: 0;
+  background: #fff6dc;
+  border: 2px solid #8a6a40;
+  padding: 12px;
+}
+#shop .list {
+  overflow-y: auto;
+  min-height: 0;
+  padding-right: 4px;
+}
+#shop .row {
+  display: grid;
+  grid-template-columns: 28px 1fr auto;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border-bottom: 1px solid rgba(138, 106, 64, 0.3);
+  cursor: pointer;
+  font-size: 16px;
+}
+#shop .row.sel {
+  background: #2b2016;
+  color: #fff3d0;
+  box-shadow: 3px 3px 0 #a8341e;
+}
+#shop .row.dim {
+  opacity: 0.55;
+}
+#shop .row .ico {
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  border: 2px solid rgba(0, 0, 0, 0.45);
+  transform: rotate(8deg);
+}
+#shop .row .price {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+#shop .row .price.short {
+  color: #c0392b;
+}
+#shop .row.sel .price.short {
+  color: #ff8a70;
+}
+#shop .row .tag {
+  font-size: 11px;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: #1e5a3a;
+  color: #fff;
+  margin-left: 6px;
+}
+#shop .empty {
+  padding: 30px 10px;
+  color: #7a6448;
+  font-style: italic;
+  text-align: center;
+  line-height: 1.6;
+}
+
+#shop .detail {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border-left: 2px dashed rgba(138, 106, 64, 0.5);
+  padding-left: 18px;
+  min-height: 0;
+  overflow-y: auto;
+}
+#shop .detail .name {
+  font-size: 22px;
+  font-weight: 900;
+}
+#shop .detail .desc {
+  font-size: 15px;
+  line-height: 1.45;
+}
+#shop .detail .pitch {
+  font-size: 14px;
+  font-style: italic;
+  color: #6a4a2a;
+  border-left: 4px solid #c9a040;
+  padding-left: 10px;
+}
+#shop .needs {
+  display: grid;
+  gap: 4px;
+}
+#shop .need {
+  display: flex;
+  justify-content: space-between;
+  font-size: 15px;
+  padding: 3px 8px;
+  background: rgba(30, 90, 58, 0.12);
+  border-radius: 4px;
+}
+#shop .need.miss {
+  background: rgba(192, 57, 43, 0.12);
+  color: #8a2a1a;
+}
+#shop .gauges {
+  display: grid;
+  grid-template-columns: 60px 1fr 36px;
+  gap: 4px 8px;
+  align-items: center;
+  font-size: 13px;
+  font-weight: 700;
+}
+#shop .gauge {
+  display: flex;
+  gap: 2px;
+}
+#shop .gauge i {
+  flex: 1;
+  height: 10px;
+  background: #d8c8a0;
+  border-radius: 2px;
+}
+#shop .gauge i.on {
+  background: #3a6a8a;
+}
+#shop .gauge i.up {
+  background: #2e9a5a;
+}
+#shop .gauge i.down {
+  background: #c0392b;
+  opacity: 0.6;
+}
+#shop .delta.up {
+  color: #2e9a5a;
+}
+#shop .delta.down {
+  color: #c0392b;
+}
+#shop .action {
+  margin-top: auto;
+  padding: 10px 16px;
+  font: inherit;
+  font-size: 17px;
+  font-weight: 900;
+  letter-spacing: 1px;
+  color: #fff6dc;
+  background: #a8341e;
+  border: 3px solid #5a1a0e;
+  border-radius: 6px;
+  cursor: pointer;
+  box-shadow: 0 4px 0 #5a1a0e;
+}
+#shop .action:disabled {
+  background: #9a8a70;
+  border-color: #6a5a40;
+  box-shadow: 0 4px 0 #6a5a40;
+  cursor: default;
+}
+#shop .action:not(:disabled):active {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 #5a1a0e;
+}
+
+#shop .foot {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 10px;
+  font-size: 13px;
+  color: #6a5034;
+}
+
+/* A stamp that thumps onto the board after a sale or a refine. */
+#shop .stamp {
+  position: absolute;
+  right: 60px;
+  top: 90px;
+  padding: 8px 18px;
+  font-size: 26px;
+  font-weight: 900;
+  letter-spacing: 3px;
+  color: rgba(168, 52, 30, 0.85);
+  border: 5px solid rgba(168, 52, 30, 0.85);
+  border-radius: 8px;
+  transform: rotate(-14deg) scale(2);
+  opacity: 0;
+  pointer-events: none;
+}
+#shop .stamp.go {
+  animation: stamp 1.3s ease-out;
+}
+@keyframes stamp {
+  0% {
+    opacity: 0;
+    transform: rotate(-14deg) scale(2.2);
+  }
+  12% {
+    opacity: 1;
+    transform: rotate(-14deg) scale(1);
+  }
+  75% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: rotate(-14deg) scale(1);
+  }
+}
+
+/* "Found: Bent Spring" toast for junk pickups. */
+#junk-toast {
+  position: fixed;
+  right: 24px;
+  top: 90px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: flex-end;
+  pointer-events: none;
+  z-index: 5;
+  font-family: 'Trebuchet MS', system-ui, sans-serif;
+}
+#junk-toast .t {
+  padding: 6px 12px;
+  background: rgba(30, 22, 14, 0.82);
+  border-left: 4px solid #c9a040;
+  color: #fff3d0;
+  font-size: 15px;
+  animation: toast 3.2s ease-out forwards;
+}
+#junk-toast .t small {
+  display: block;
+  font-size: 12px;
+  color: #c8b890;
+  font-style: italic;
+}
+@keyframes toast {
+  0% {
+    opacity: 0;
+    transform: translateX(20px);
+  }
+  8%,
+  80% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+#canteen {
+  position: absolute;
+  left: 24px;
+  top: 48px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #9ff0ff;
+}
+#canteen.empty {
+  color: #888;
+}

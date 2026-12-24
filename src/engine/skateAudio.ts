@@ -19,7 +19,7 @@ let loop: Loop | null = null;
 function build(): Loop | null {
   const g = audioGraph();
   if (!g) return null;
-  const { ctx, master, noiseBuffer } = g;
+  const { ctx, sfx: master, noiseBuffer } = g;
   const noiseSrc = () => {
     const s = ctx.createBufferSource();
     s.buffer = noiseBuffer;
@@ -116,7 +116,7 @@ export function updateSkateSound(s: SkateSound) {
 function blip(type: OscillatorType, from: number, to: number, dur: number, vol: number, delay = 0) {
   const g = audioGraph();
   if (!g) return;
-  const { ctx, master } = g;
+  const { ctx, sfx: master } = g;
   const t = ctx.currentTime + delay;
   const osc = ctx.createOscillator();
   const gain = ctx.createGain();
@@ -133,7 +133,7 @@ function blip(type: OscillatorType, from: number, to: number, dur: number, vol: 
 function burst(dur: number, vol: number, from: number, to: number, delay = 0) {
   const g = audioGraph();
   if (!g) return;
-  const { ctx, master, noiseBuffer } = g;
+  const { ctx, sfx: master, noiseBuffer } = g;
   const t = ctx.currentTime + delay;
   const src = ctx.createBufferSource();
   src.buffer = noiseBuffer;

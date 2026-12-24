@@ -13,8 +13,13 @@ export interface InputState {
   lockOn: boolean; // held
   talk: boolean; // pressed this tick
   special: boolean; // pressed this tick
+  cycleSpecial: boolean; // pressed this tick
+  /** Open / close the gear menu, pressed this tick. */
+  menu: boolean;
   skate: boolean; // pressed this tick: put the jet skates on or take them off
   /** Menu navigation, pressed this tick. */
+  up: boolean;
+  down: boolean;
   left: boolean;
   right: boolean;
   confirm: boolean;
@@ -36,14 +41,14 @@ export class Input {
   private mouseButtons = new Set<number>();
   private mouseDX = 0;
   private mouseDY = 0;
-  private prev = { jump: false, fire: false, kick: false, talk: false, special: false, skate: false, left: false, right: false, confirm: false };
+  private prev = { jump: false, fire: false, kick: false, talk: false, special: false, skate: false, cycle: false, menu: false, up: false, down: false, left: false, right: false, confirm: false };
   pointerLocked = false;
 
   constructor(canvas: HTMLCanvasElement) {
     window.addEventListener('keydown', (e) => {
       this.keys.add(e.code);
       this.tapped.add(e.code);
-      if (e.code === 'Space') e.preventDefault();
+      if (e.code === 'Space' || e.code === 'Tab') e.preventDefault();
     });
     window.addEventListener('keyup', (e) => this.keys.delete(e.code));
     window.addEventListener('blur', () => {
@@ -93,6 +98,10 @@ export class Input {
     let lockOn = this.mouseButtons.has(2) || k('ShiftLeft');
     let talk = k('KeyF');
     let special = k('KeyQ') || this.mouseButtons.has(1);
+    let cycle = k('KeyR');
+    let menu = k('Tab') || k('KeyI');
+    let up = k('ArrowUp') || k('KeyW');
+    let down = k('ArrowDown') || k('KeyS');
     let skate = k('KeyC') || k('ControlLeft');
     let left = k('ArrowLeft') || k('KeyA');
     let right = k('ArrowRight') || k('KeyD');
@@ -119,6 +128,10 @@ export class Input {
       // Left stick click, or D-pad down.
       skate ||= b(10) || b(13);
       confirm ||= b(0) || b(9);
+      cycle ||= b(12);
+      menu ||= b(8);
+      up ||= b(12) || (pad.axes[1] ?? 0) < -0.5;
+      down ||= b(13) || (pad.axes[1] ?? 0) > 0.5;
       left ||= b(14) || (pad.axes[0] ?? 0) < -0.5;
       right ||= b(15) || (pad.axes[0] ?? 0) > 0.5;
     }
@@ -142,12 +155,16 @@ export class Input {
       lockOn,
       talk: talk && !this.prev.talk,
       special: special && !this.prev.special,
+      cycleSpecial: cycle && !this.prev.cycle,
+      menu: menu && !this.prev.menu,
+      up: up && !this.prev.up,
+      down: down && !this.prev.down,
       skate: skate && !this.prev.skate,
       left: left && !this.prev.left,
       right: right && !this.prev.right,
       confirm: confirm && !this.prev.confirm,
     };
-    this.prev = { jump, fire, kick, talk, special, skate, left, right, confirm };
+    this.prev = { jump, fire, kick, talk, special, skate, cycle, menu, up, down, left, right, confirm };
     this.tapped.clear();
     return state;
   }

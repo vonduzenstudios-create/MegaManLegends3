@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { Input, type InputState } from './engine/input';
 import { CollisionWorld } from './engine/collision';
-import { sfx, unlockAudio } from './engine/audio';
+import * as audio from './engine/audio';
+import { setListener, setSpace, sfx, unlockAudio } from './engine/audio';
+import { RenderPipeline } from './engine/render';
 import { Music } from './engine/music';
 import { Ambience } from './engine/ambience';
 import { Player } from './game/player';
@@ -26,16 +28,13 @@ import { Folk } from './game/folkModel';
 import { loadCharacters, loadScenery, model, surroundings } from './engine/models';
 import type { Kickable, Target } from './game/types';
 import { game } from './game/state';
+import { GearMenu } from './game/ui/gearMenu';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFShadowMap;
-renderer.outputColorSpace = THREE.SRGBColorSpace;
-
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 500);
+const render = new RenderPipeline(canvas, scene, camera);
+const renderer = render.renderer;
 
 // Lighting: soft sky fill plus a sun that casts shadows around the player.
 const hemi = new THREE.HemisphereLight(0xcfe8ff, 0x8a9a6a, 1.55);
@@ -50,6 +49,7 @@ sun.shadow.camera.far = 140;
 sun.shadow.bias = -0.0005;
 sun.shadow.normalBias = 0.04;
 scene.add(sun, sun.target);
+render.setSun(sun);
 const SUN_OFFSET = new THREE.Vector3(30, 46, -14);
 /** The title camera looks the other way, so the sun swings round to match. */
 const TITLE_SUN = new THREE.Vector3(26, 40, 34);
@@ -76,6 +76,8 @@ function setEnvironment(inside: boolean) {
   surroundings.sky.value.set(inside ? 0x4f86a8 : 0x9fd4ff);
   surroundings.ground.value.set(inside ? 0x2a2630 : 0x6f7f4c);
   surroundings.rim.value.set(inside ? 0x7fe4ff : 0xdff1ff);
+  render.setLook(inside ? 'ruin' : 'field');
+  setSpace(inside ? 'ruin' : 'field');
 }
 
 const effects = new Effects(scene);
@@ -199,6 +201,8 @@ const specialEl = $('special');
 const skatesEl = $('skates');
 const skateKeyEl = skatesEl.querySelector('.skate-key')!;
 const pipsEl = $('special-pips');
+const specialNameEl = $('special-name');
+const gear = new GearMenu(document.body);
 const bossEl = $('boss');
 const bossFill = $('boss-fill');
 const overlayEl = $('overlay');
@@ -242,7 +246,6 @@ function startGame() {
   if (new URLSearchParams(location.search).has('newgame')) game.reset();
   else game.load();
   chestOpen = game.flag('chest.ruin.seekers') === true;
-  player.hasSpecial = game.hasSpecial('special.twin-seekers');
   // ?skates gives the Gale Skates without refining them, for testing.
   if (new URLSearchParams(location.search).has('skates') && !game.has('skates')) game.give('skates');
   scene.add(player.rig.root);
@@ -302,13 +305,15 @@ function openChest() {
   chestOpen = true;
   game.setFlag('chest.ruin.seekers');
   game.unlockSpecial('special.twin-seekers');
-  player.hasSpecial = true;
-  player.specialAmmo = SPECIAL_MAX;
+  game.equipSpecial('special.twin-seekers');
+  game.give('part.long-barrel');
+  player.specialAmmo = player.specialMax;
   sfx.chest();
   effects.burst(ruin.chestSpot.clone().setY(ruin.chestSpot.y + 0.8), { color: 0xffe14a, count: 20, speed: 4, gravity: 0 });
   openDialog('Got the Twin Seekers!', [
     'A shoulder-mounted launcher that fires two homing missiles at once.',
     'Press Q, middle click or RB to fire. Ammo recharges over time, and lock-on picks the target.',
+    'Under it, wrapped in oilcloth: a Long Barrel gauntlet part. Press Tab or View to fit it. Shots fly farther, but hit a little softer.',
   ]);
 }
 
@@ -395,11 +400,16 @@ function collectCore() {
   coreItem = null;
   sfx.victory();
   mode = 'victory';
+  if (!game.flag('boss.vaultback')) {
+    game.setFlag('boss.vaultback');
+    game.unlockSpecial('special.kiln-mortar');
+    game.give('part.lodestar-core');
+  }
   const mins = Math.floor(playTime / 60);
   const secs = Math.floor(playTime % 60).toString().padStart(2, '0');
   showOverlay(
     'DEMO COMPLETE',
-    `You recovered the Graven core!\nThat should get the Marigold flying again.\n\nChits collected: ${pickups.chits}   ·   Time: ${mins}:${secs}`,
+    `You recovered the Graven core!\nThat should get the Marigold flying again.\n\nChits collected: ${pickups.chits}   ·   Time: ${mins}:${secs}\n\nFound in the core housing: the Kiln Mortar and a Lodestar Core part. Press R to switch specials, Tab to fit parts.`,
     'Press Enter / A to keep exploring',
     false,
   );
@@ -418,14 +428,23 @@ overlayEl.addEventListener('click', () => {
 let shake = 0;
 function updateHud() {
   if (!player) return;
-  startEl.hidden = input.pointerLocked || input.gamepadConnected || dialog !== null || mode !== 'play';
+  startEl.hidden = gear.open || input.pointerLocked || input.gamepadConnected || dialog !== null || mode !== 'play';
   lifeEl.style.width = `${(player.life / player.maxLife) * 100}%`;
   chitsEl.textContent = String(pickups.chits);
-  specialEl.hidden = !player.hasSpecial;
+  const special = player.special;
+  specialEl.hidden = !special;
+  if (special) {
+    specialNameEl.textContent = special.name.toUpperCase() + (game.specials.length > 1 ? '  ⟳R' : '');
+    const max = player.specialMax;
+    pipsEl.childNodes.forEach((n, i) => {
+      const el = n as HTMLElement;
+      el.style.display = i < max ? '' : 'none';
+      el.classList.toggle('on', i < player!.specialAmmo);
+    });
+  }
   skatesEl.hidden = !player.hasSkates;
   skatesEl.classList.toggle('on', player.skating);
   skateKeyEl.textContent = input.gamepadConnected ? 'L3' : 'C';
-  if (player.hasSpecial) pipsEl.childNodes.forEach((n, i) => (n as HTMLElement).classList.toggle('on', i < player!.specialAmmo));
   bossEl.hidden = !boss.active;
   bossFill.style.width = `${(boss.hp / boss.maxHp) * 100}%`;
   if (player.lockTarget) {
@@ -441,9 +460,7 @@ function updateHud() {
 function resize() {
   const w = window.innerWidth;
   const h = window.innerHeight;
-  renderer.setSize(w, h, false);
-  camera.aspect = w / h;
-  camera.updateProjectionMatrix();
+  render.setSize(w, h);
 }
 window.addEventListener('resize', resize);
 resize();
@@ -463,6 +480,7 @@ const idle: Partial<InputState> = {
   firePressed: false,
   kick: false,
   special: false,
+  cycleSpecial: false,
   skate: false,
   lockOn: false,
 };
@@ -500,6 +518,16 @@ function updatePlay(state: InputState, elapsed: number) {
   const p = player!;
   if (mode !== 'play' || transition) state = { ...state, ...idle, talk: false, confirm: false, lookX: 0, lookY: 0 };
   if (mode === 'play') playTime += elapsed;
+  // Gear menu pauses the game.
+  if (gear.open) {
+    gear.update(state);
+    promptEl.style.display = 'none';
+    return;
+  }
+  if (state.menu && mode === 'play' && !dialog && !transition) {
+    gear.show();
+    return;
+  }
   if (dialog && (state.talk || state.confirm || state.firePressed)) advanceDialog();
   else {
     const interaction = nearestInteraction(p.pos);
@@ -513,7 +541,7 @@ function updatePlay(state: InputState, elapsed: number) {
   const steps = Math.max(1, Math.ceil(elapsed / MAX_STEP));
   const dt = elapsed / steps;
   for (let i = 0; i < steps; i++) {
-    let stepInput: InputState = i === 0 ? state : { ...state, lookX: 0, lookY: 0, jump: false, kick: false, firePressed: false, special: false, skate: false };
+    let stepInput: InputState = i === 0 ? state : { ...state, lookX: 0, lookY: 0, jump: false, kick: false, firePressed: false, special: false, cycleSpecial: false, menu: false, skate: false };
     if (dialog) stepInput = { ...stepInput, ...idle };
     cam.update(dt, stepInput, p.pos, p.lockTarget, p.skateCam);
     p.update(dt, stepInput, cam.yaw, cam.forward, cam.aimPoint());
@@ -539,8 +567,9 @@ function updatePlay(state: InputState, elapsed: number) {
     projectiles.update(dt);
     effects.update(dt);
   }
-  shake = Math.max(shake, boss.shake);
+  shake = Math.max(shake, boss.shake, render.shake);
   boss.shake = 0;
+  render.shake = 0;
   if (shake > 0) {
     camera.position.x += (Math.random() - 0.5) * shake * 0.5;
     camera.position.y += (Math.random() - 0.5) * shake * 0.5;
@@ -608,9 +637,14 @@ function updatePlay(state: InputState, elapsed: number) {
   // Area names, music and ambience.
   const inMarket = level.inMarket(p.pos);
   const nearRuin = p.pos.distanceTo(level.ruinDoorFront) < 14;
+  const district = inRuin ? null : level.districtAt(p.pos);
   const area = inRuin
     ? 'ANCIENT RUIN'
-    : inMarket
+    : district
+      ? district
+      : p.pos.z > 196 || Math.abs(p.pos.x) > 40
+        ? 'CITY OUTSKIRTS'
+        : inMarket
       ? 'SAFFRON RISE'
       : nearRuin
         ? 'RUIN ENTRANCE'
@@ -621,6 +655,7 @@ function updatePlay(state: InputState, elapsed: number) {
     if (lastArea) showArea(area);
     lastArea = area;
   }
+  if (inRuin) render.setLook(boss.active ? 'boss' : 'ruin');
   music.play(inRuin ? (boss.active ? bossTheme : mode === 'victory' ? null : ruinTheme) : inMarket ? marketTheme : null);
   ambience.update(inRuin ? 0 : inMarket ? 0.25 : 1);
 
@@ -629,7 +664,8 @@ function updatePlay(state: InputState, elapsed: number) {
 }
 
 function frame(now: number) {
-  const elapsed = Math.min((now - last) / 1000, 1 / 20);
+  // rAF timestamps can trail performance.now() on the first frame; never step backwards.
+  const elapsed = THREE.MathUtils.clamp((now - last) / 1000, 0, 1 / 20);
   last = now;
   time += elapsed;
 
@@ -667,7 +703,10 @@ function frame(now: number) {
   }
 
   updateHud();
-  renderer.render(scene, camera);
+  level.drawDistance.update(camera.position);
+  camera.updateMatrixWorld();
+  setListener(camera);
+  render.render(elapsed);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
@@ -686,6 +725,9 @@ Object.assign(window, {
     cam,
     level,
     renderer,
+    render,
+    effects,
+    audio,
     startGame,
     advanceDialog,
     ruin,
@@ -695,6 +737,8 @@ Object.assign(window, {
     pickups,
     openDoor,
     enterRuin,
+    gear,
+    state: game,
     retry,
     get mode() {
       return mode;

@@ -62,6 +62,7 @@ export const GEAR: { id: string; name: string; desc: string }[] = [
   { id: 'skates', name: 'Gale Skates', desc: 'Jet skates built from a thruster and some old wheels.' },
   { id: 'gear.kettle-plating', name: 'Kettle Plating', desc: 'Hammered plates under your jacket. Twenty more life.' },
   { id: 'gear.scrap-magnet', name: 'Scrap Magnet', desc: 'Chits and junk drift to you from much further away.' },
+  { id: 'skates.speed', name: 'Skate Afterburner', desc: 'A second burner on the Gale Skates. Top speed up by a fifth.' },
   { id: 'gear.energy-canteen', name: 'Energy Canteen', desc: 'A canteen of life energy. Drink it with T or D-pad down; the shop refills it.' },
 ];
 const gearById = new Map(GEAR.map((g) => [g.id, g]));
@@ -80,6 +81,8 @@ export interface Recipe {
   fee: number;
   /** What the shopkeeper says when you bring the parts in. */
   pitch: string;
+  /** An item you must already own for this to make sense (an upgrade to it). */
+  requires?: string;
 }
 
 const seekers = 'special.twin-seekers';
@@ -110,6 +113,7 @@ export const RECIPES: Recipe[] = [
   { id: 'r.seekers-power-2', makes: level(seekers, 'power'), needs: { 'junk.glow-sludge': 2, 'junk.clay-pot': 1 }, fee: 1200, pitch: 'Sludge in a hot pot makes a nasty little warhead. Don\u2019t tell the guard.' },
   { id: 'r.seekers-recharge-2', makes: level(seekers, 'recharge'), needs: { 'junk.lamp-bulb': 2, 'junk.humming-stone': 1 }, fee: 1100, pitch: 'Put the stone in the bulb and it charges itself. I have no idea why.' },
   { id: 'r.skates', makes: item('skates'), needs: { 'junk.roller-wheels': 1, 'junk.thruster-nozzle': 1 }, fee: 300, pitch: 'Wheels and a thruster? Kid, you just brought me a pair of jet skates.' },
+  { id: 'r.skates-speed', makes: item('skates.speed'), needs: { 'junk.glow-sludge': 2, 'junk.brass-valve': 1, 'junk.lamp-bulb': 1 }, fee: 800, requires: 'skates', pitch: 'Sludge burns hot, the valve meters it, the bulb\u2019s your pilot light. Your skates are about to get rude.' },
   { id: 'r.kettle-plating', makes: item('gear.kettle-plating'), needs: { 'junk.dented-kettle': 1, 'junk.porcelain-shard': 3 }, fee: 250, pitch: 'Beat the kettle flat, glaze it with those shards. Tough as a Graven.' },
   { id: 'r.scrap-magnet', makes: item('gear.scrap-magnet'), needs: { 'junk.humming-stone': 1, 'junk.copper-snarl': 1, 'junk.fused-beads': 1 }, fee: 300, pitch: 'Wrap the stone in copper and everything shiny comes running.' },
 ];
@@ -132,6 +136,8 @@ export const STOCK: StockItem[] = [
   ...PARTS.filter((p) => p.price !== null).map((p) => ({ id: p.id, name: p.name, desc: p.desc, makes: item(p.id), price: p.price! })),
   { id: 'special.kiln-mortar', name: 'Kiln Mortar', desc: getSpecial('special.kiln-mortar')!.desc, makes: { kind: 'special', id: 'special.kiln-mortar' }, price: 6000 },
   { id: 'special.tether-coil', name: 'Tether Coil', desc: getSpecial('special.tether-coil')!.desc, makes: { kind: 'special', id: 'special.tether-coil' }, price: 6500 },
+  { id: 'junk.humming-stone', name: 'Humming Stone', desc: 'Fished one out of the river. Hums a bit flat, but it hums.', makes: item('junk.humming-stone'), price: 750, consumable: true },
+  { id: 'junk.compass-needle', name: 'Lost Compass Needle', desc: 'A drawer full of compasses and only one needle worth a thing. Go on.', makes: item('junk.compass-needle'), price: 600, consumable: true },
   { id: 'junk.gear-clump', name: 'Gear Clump', desc: 'I\u2019ve got a bin full of these. Help yourself, for a price.', makes: item('junk.gear-clump'), price: 30, consumable: true },
   { id: 'junk.bent-spring', name: 'Bent Spring', desc: 'Springs. Bent ones. I won\u2019t pretend they\u2019re good.', makes: item('junk.bent-spring'), price: 25, consumable: true },
 ];

@@ -34,6 +34,8 @@ export interface UndergroundHooks {
 export interface Interaction {
   label: string;
   act: () => void;
+  /** How far away it is, so the game can pick the nearest of several. */
+  dist?: number;
 }
 
 interface Hero extends Victim {
@@ -332,7 +334,9 @@ export function buildUnderground(scene: THREE.Scene, world: CollisionWorld, ctx:
         }, 2.8);
       }
     }
-    return best ? (best as { i: Interaction }).i : null;
+    if (!best) return null;
+    const { i, d } = best as { i: Interaction; d: number };
+    return { ...i, dist: d };
   }
 
   function reliquaryReady() {

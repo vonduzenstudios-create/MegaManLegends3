@@ -14,6 +14,7 @@ import { Can } from './game/can';
 import { buildLevel } from './game/level';
 import { buildTownsfolk } from './game/townsfolk';
 import { Npc, TALK_RANGE } from './game/npc';
+import { Story, type Line } from './game/story';
 import { bossTheme, marketTheme, ruinTheme } from './game/songs';
 import { EnemyShots } from './game/combat';
 import { Pickups } from './game/pickups';
@@ -253,6 +254,17 @@ kickables.push(can);
 const npcs: Npc[] = buildTownsfolk(world);
 for (const n of npcs) scene.add(n.body.root);
 const kid = npcs.find((n) => n.name === 'Kid');
+// Bex waits by the Marigold once the game starts; the story owns what she says.
+let companion: Npc | null = null;
+const story = new Story({
+  scene,
+  world,
+  play: (lines, then) => playScene(lines, then),
+  busy: () => dialog !== null || shop.menuOpen || gear.open || transition !== null || mode !== 'play',
+  bex: () => companion,
+  bexSpot: level.companionSpot,
+});
+npcs.push(...story.npcs);
 
 const input = new Input(canvas);
 const cam = new CameraRig(camera, world);
@@ -337,10 +349,10 @@ function startGame() {
   cam.yaw = level.spawnYaw;
 
   // Bex stays behind with the ship.
-  const companion = new Npc(
+  companion = new Npc(
     'Bex',
     new Folk('bex'),
-    ["I'll stay with the Marigold and start patching the hull.", 'If the market has an engine part, grab it! And try not to break anything.'],
+    [],
     level.companionSpot,
     world,
     0,
@@ -351,14 +363,18 @@ function startGame() {
 
   selectEl.hidden = true;
   hudEl.hidden = false;
-  openDialog(companion.name, [
-    "The Marigold's port engine is wrecked, Kit. We won't be flying anywhere today.",
-    "There's a town called Saffron Rise up the path to the north. See if anyone there sells parts!",
-  ]);
+  story.start();
 }
 
 // --- Dialogue -----------------------------------------------------------
-let dialog: { name: string; lines: string[]; index: number; npc: Npc | null; then?: () => void } | null = null;
+let dialog: { name: string; lines: string[]; index: number; npc: Npc | null; then?: () => void; names?: string[] } | null = null;
+
+/** A scene with a speaker per line (the story's conversations). */
+function playScene(lines: Line[], then?: () => void) {
+  openDialog('', lines.map((l) => l[1]), null, then);
+  dialog!.names = lines.map((l) => l[0]);
+  showLine();
+}
 
 function openDialog(name: string, lines: string[], npc: Npc | null = null, then?: () => void) {
   dialog = { name, lines, index: 0, npc, then };
@@ -367,7 +383,8 @@ function openDialog(name: string, lines: string[], npc: Npc | null = null, then?
 }
 function showLine() {
   if (!dialog) return;
-  dialogName.textContent = dialog.name;
+  dialogName.textContent = dialog.names ? dialog.names[dialog.index] : dialog.name;
+  dialogName.hidden = !dialogName.textContent;
   dialogText.textContent = dialog.lines[dialog.index];
   sfx.talk();
 }
@@ -411,7 +428,13 @@ function nearestInteraction(p: THREE.Vector3) {
     const d = Math.hypot(n.pos.x - p.x, n.pos.z - p.z);
     if (d < bestDist && Math.abs(n.pos.y - p.y) < 1.5) {
       bestDist = d;
-      best = { label: `Talk to ${n.name}`, act: () => openDialog(n.name, n.lines, n) };
+      best = {
+        label: `Talk to ${n.name}`,
+        act: () => {
+          if (!story.talk(n)) openDialog(n.name, n.lines, n);
+          else if (dialog) dialog.npc = n;
+        },
+      };
     }
   }
   if (!doorOpen && p.distanceTo(level.ruinDoorFront) < 3.2) best = { label: 'Inspect the door', act: () => openDialog('Ruin door', RUIN_LINES) };
@@ -501,13 +524,11 @@ function collectCore() {
   const mins = Math.floor(playTime / 60);
   const secs = Math.floor(playTime % 60).toString().padStart(2, '0');
   showOverlay(
-    'DEMO COMPLETE',
-    `You recovered the Graven core!\nThat should get the Marigold flying again.\n\nChits collected: ${pickups.chits}   ·   Time: ${mins}:${secs}\n\nFound in the core housing: the Kiln Mortar and a Lodestar Core part. Press R to switch specials, Tab to fit parts.`,
+    'GRAVEN CORE RECOVERED',
+    `${story.coreFound()}\n\nChits collected: ${pickups.chits}   ·   Time: ${mins}:${secs}\n\nFound in the core housing: the Kiln Mortar and a Lodestar Core part. Press R to switch specials, Tab to fit parts.`,
     'Press Enter / A to keep exploring',
     false,
   );
-  const companion = npcs[npcs.length - 1];
-  companion.lines.splice(0, companion.lines.length, 'You found a Graven core? That thing is perfect!', "Give me a little while and we'll be back in the air.");
 }
 overlayEl.addEventListener('click', () => {
   if (mode === 'gameover') retry();
@@ -521,7 +542,7 @@ overlayEl.addEventListener('click', () => {
 let shake = 0;
 function updateHud() {
   if (!player) return;
-  startEl.hidden = gear.open || input.pointerLocked || input.gamepadConnected || dialog !== null || mode !== 'play';
+  startEl.hidden = gear.open || input.pointerLocked || input.gamepadConnected || dialog !== null || story.blocking || mode !== 'play';
   lifeEl.style.width = `${(player.life / player.maxLife) * 100}%`;
   chitsEl.textContent = String(pickups.chits);
   const special = player.special;
@@ -538,6 +559,7 @@ function updateHud() {
   skatesEl.hidden = !player.hasSkates;
   skatesEl.classList.toggle('on', player.skating);
   skateKeyEl.textContent = input.gamepadConnected ? 'L3' : 'C';
+  story.update(player.pos, cam.forward, mode === 'play' && !gear.open && !shop.menuOpen && !boss.active);
   bossEl.hidden = !boss.active;
   bossFill.style.width = `${(boss.hp / boss.maxHp) * 100}%`;
   if (player.lockTarget) {
@@ -621,7 +643,11 @@ function updatePlay(state: InputState, elapsed: number) {
     gear.show();
     return;
   }
-  if (shop.menuOpen) promptEl.style.display = 'none';
+  if (story.blocking) {
+    promptEl.style.display = 'none';
+    if (state.talk || state.confirm || state.firePressed) story.advance();
+    state = { ...state, ...idle, talk: false, confirm: false, lookX: 0, lookY: 0 };
+  } else if (shop.menuOpen) promptEl.style.display = 'none';
   else if (dialog && (state.talk || state.confirm || state.firePressed)) advanceDialog();
   else {
     const interaction = nearestInteraction(p.pos);
@@ -845,6 +871,7 @@ Object.assign(window, {
     enterRuin,
     gear,
     state: game,
+    story,
     retry,
     get mode() {
       return mode;

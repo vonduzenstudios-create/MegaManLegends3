@@ -1,10 +1,12 @@
 import * as THREE from 'three';
 import { fbm, smoothstep } from '../../engine/noise';
+import { CITY_START_Z, cityHeight } from './cityLayout';
 
 // World layout. +Z is north: the Marigold crash site is at the south end,
 // the grassy path climbs north to Saffron Rise, and the ruin entrance is
 // cut into a hillside just west of the market gate.
 
+/** The valley, from the crash site up to Saffron Rise. The city (cityLayout.ts) lies north of it. */
 export const BOUNDS = { minX: -52, maxX: 52, minZ: -28, maxZ: 200 };
 
 export const CRASH = new THREE.Vector2(0, 0);
@@ -60,8 +62,15 @@ function baseElevation(z: number) {
 
 export const MARKET_HEIGHT = baseElevation(MARKET.y);
 
-/** Terrain height everywhere in the level. Collision and rendering share it. */
+/** Terrain height everywhere in the world. Collision and rendering share it. */
 export function terrainHeight(x: number, z: number) {
+  const city = smoothstep(CITY_START_Z, CITY_START_Z + 16, z);
+  if (city >= 1) return cityHeight(x, z);
+  const valley = valleyHeight(x, z);
+  return city > 0 ? THREE.MathUtils.lerp(valley, cityHeight(x, z), city) : valley;
+}
+
+function valleyHeight(x: number, z: number) {
   const base = baseElevation(z);
   const hills = fbm(x * 0.035, z * 0.035, 4, 3) * 5 + fbm(x * 0.12, z * 0.12, 2, 9) * 0.6;
   const nearPath = smoothstep(3.5, 13, pathDistance(x, z));
@@ -82,7 +91,7 @@ export function terrainHeight(x: number, z: number) {
 
   // Ridges along the edges of the playable area.
   const edgeX = Math.max(0, Math.abs(x) - 36);
-  const edgeZ = Math.max(0, BOUNDS.minZ + 12 - z, z - (BOUNDS.maxZ - 12));
-  h += edgeX * edgeX * 0.035 + edgeZ * edgeZ * 0.035;
+  const edgeZ = Math.max(0, BOUNDS.minZ + 12 - z);
+  h += Math.min(28, edgeX * edgeX * 0.035 + edgeZ * edgeZ * 0.035);
   return h;
 }

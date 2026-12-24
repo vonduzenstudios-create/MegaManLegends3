@@ -10,6 +10,8 @@ const SHOT_RADIUS = 0.14;
 
 interface Shot {
   missile: boolean;
+  /** Kiln Mortar shell: falls under gravity and bursts with splash damage. */
+  mortar?: { splash: number };
   group: THREE.Group;
   vel: THREE.Vector3;
   travelled: number;
@@ -23,9 +25,19 @@ const glowGeo = new THREE.SphereGeometry(SHOT_RADIUS * 1.9, 10, 8);
 const coreMat = new THREE.MeshBasicMaterial({ color: 0xffffe0 });
 const glowMat = new THREE.MeshBasicMaterial({ color: 0x9cff5a, transparent: true, opacity: 0.45, depthWrite: false });
 const MISSILE_SPEED = 20;
+const MORTAR_GRAVITY = 18;
+const mortarCoreMat = new THREE.MeshBasicMaterial({ color: 0xffd0a0 });
+const mortarGlowMat = new THREE.MeshBasicMaterial({ color: 0xff6a20, transparent: true, opacity: 0.5, depthWrite: false });
+// Green at base power, through gold, to hot orange at full attack.
+const glowMats = [0x9cff5a, 0xc8ff4a, 0xffe14a, 0xffb030, 0xff7a2a].map(
+  (color) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.45, depthWrite: false }),
+);
+glowMats[0] = glowMat;
+const glowFor = (damage: number) => glowMats[Math.min(glowMats.length - 1, Math.max(0, Math.round((damage - 1) * 0.9)))];
 
 export class Projectiles {
   private shots: Shot[] = [];
+  private bolts: { line: THREE.Line; life: number }[] = [];
 
   constructor(
     private scene: THREE.Scene,
@@ -40,7 +52,7 @@ export class Projectiles {
   }
 
   /** Twin Seekers: a homing missile that curls toward its target. */
-  fireMissile(origin: THREE.Vector3, dir: THREE.Vector3, target: Target | null) {
+  fireMissile(origin: THREE.Vector3, dir: THREE.Vector3, target: Target | null, damage = 4) {
     const group = new THREE.Group();
     group.add(model('seeker'));
     group.position.copy(origin);
@@ -51,14 +63,75 @@ export class Projectiles {
       vel: dir.clone().normalize().multiplyScalar(MISSILE_SPEED * 0.5),
       travelled: 0,
       range: 45,
-      damage: 4,
+      damage,
       homing: target,
     });
   }
 
-  fire(origin: THREE.Vector3, dir: THREE.Vector3, opts: { range?: number; damage?: number; homing?: Target | null } = {}) {
+  /** Kiln Mortar: a lobbed shell that bursts on impact and hurts everything near. */
+  fireMortar(origin: THREE.Vector3, vel: THREE.Vector3, damage: number, splash = 3.2) {
     const group = new THREE.Group();
-    group.add(new THREE.Mesh(coreGeo, coreMat), new THREE.Mesh(glowGeo, glowMat));
+    const shell = new THREE.Mesh(coreGeo, mortarCoreMat);
+    shell.scale.setScalar(1.8);
+    const glow = new THREE.Mesh(glowGeo, mortarGlowMat);
+    glow.scale.setScalar(1.9);
+    group.add(shell, glow);
+    group.position.copy(origin);
+    this.scene.add(group);
+    this.shots.push({ missile: true, mortar: { splash }, group, vel: vel.clone(), travelled: 0, range: 80, damage, homing: null });
+  }
+
+  /**
+   * Tether Coil: an arc that jumps from target to target, nearest first.
+   * Returns how many it hit.
+   */
+  chainArc(from: THREE.Vector3, first: Target | null, opts: { damage: number; jumps: number; reach: number }) {
+    const hit = new Set<Target>();
+    let cur: Target | null = first;
+    let at = from.clone();
+    while (cur && hit.size <= opts.jumps) {
+      hit.add(cur);
+      this.bolt(at, cur.center);
+      cur.hit(opts.damage, cur.center.clone().sub(at).normalize());
+      this.effects.burst(cur.center, { color: 0x9fe8ff, count: 10, speed: 4, gravity: 0 });
+      at = cur.center.clone();
+      let next: Target | null = null;
+      let best = opts.reach;
+      for (const t of this.targets()) {
+        if (!t.alive || hit.has(t)) continue;
+        const d = t.center.distanceTo(at);
+        if (d < best) {
+          best = d;
+          next = t;
+        }
+      }
+      cur = next;
+    }
+    if (hit.size) sfx.hit();
+    return hit.size;
+  }
+
+  /** A jagged lightning line that fades out. */
+  private bolt(a: THREE.Vector3, b: THREE.Vector3) {
+    const pts: THREE.Vector3[] = [];
+    const n = 8;
+    for (let i = 0; i <= n; i++) {
+      const p = a.clone().lerp(b, i / n);
+      if (i > 0 && i < n) p.add(new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(0.5));
+      pts.push(p);
+    }
+    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0xc8f4ff, transparent: true }));
+    this.scene.add(line);
+    this.bolts.push({ line, life: 0.18 });
+  }
+
+  /** Shots grow and warm in color as the gauntlet's attack goes up. */
+  fire(origin: THREE.Vector3, dir: THREE.Vector3, opts: { range?: number; damage?: number; homing?: Target | null; size?: number } = {}) {
+    const group = new THREE.Group();
+    const core = new THREE.Mesh(coreGeo, coreMat);
+    const glow = new THREE.Mesh(glowGeo, glowFor(opts.damage ?? 1));
+    group.add(core, glow);
+    if (opts.size) group.userData.size = opts.size;
     group.position.copy(origin);
     this.scene.add(group);
     this.shots.push({
@@ -74,9 +147,23 @@ export class Projectiles {
   }
 
   update(dt: number) {
+    for (let i = this.bolts.length - 1; i >= 0; i--) {
+      const b = this.bolts[i];
+      b.life -= dt;
+      (b.line.material as THREE.LineBasicMaterial).opacity = Math.max(0, b.life / 0.18);
+      if (b.life <= 0) {
+        this.scene.remove(b.line);
+        b.line.geometry.dispose();
+        this.bolts.splice(i, 1);
+      }
+    }
     const tmp = new THREE.Vector3();
     for (let i = this.shots.length - 1; i >= 0; i--) {
       const s = this.shots[i];
+      if (s.mortar) {
+        this.updateMortar(s, dt, i);
+        continue;
+      }
       const speed = s.missile ? Math.min(MISSILE_SPEED * 1.4, s.vel.length() + dt * 30) : SHOT_SPEED;
       // Homing: gentle for locked-on arc shots, strong for missiles.
       if (s.homing?.alive) {
@@ -90,7 +177,7 @@ export class Projectiles {
       if (s.missile) {
         s.group.lookAt(tmp.copy(s.group.position).add(s.vel));
         if (Math.random() < 0.5) this.effects.burst(s.group.position, { color: 0xdddddd, count: 1, speed: 0.5, size: 0.08, life: 0.4, gravity: 1 });
-      } else s.group.scale.setScalar(1 + Math.sin(s.travelled * 3) * 0.15);
+      } else s.group.scale.setScalar(((s.group.userData.size as number) ?? 1) * (1 + Math.sin(s.travelled * 3) * 0.15));
 
       let dead = false;
       for (const t of this.targets()) {
@@ -118,5 +205,27 @@ export class Projectiles {
         this.shots.splice(i, 1);
       }
     }
+  }
+
+  private updateMortar(s: Shot, dt: number, i: number) {
+    s.vel.y -= MORTAR_GRAVITY * dt;
+    s.group.position.addScaledVector(s.vel, dt);
+    s.travelled += s.vel.length() * dt;
+    if (Math.random() < 0.6) this.effects.burst(s.group.position, { color: 0xff8a40, count: 1, speed: 0.4, size: 0.1, life: 0.35, gravity: -1 });
+    const p = s.group.position;
+    let boom = s.travelled > s.range || this.world.sphereHits(p, SHOT_RADIUS * 1.5);
+    if (!boom) for (const t of this.targets()) if (t.alive && p.distanceToSquared(t.center) < (t.radius + 0.3) ** 2) boom = true;
+    if (!boom) return;
+    const splash = s.mortar!.splash;
+    for (const t of this.targets()) {
+      if (!t.alive) continue;
+      const d = t.center.distanceTo(p) - t.radius;
+      if (d < splash) t.hit(s.damage * (d < splash * 0.4 ? 1 : 0.6), t.center.clone().sub(p).normalize());
+    }
+    this.effects.explosion(p);
+    this.effects.burst(p, { count: 14, color: 0xff6a20, speed: splash * 3, size: 0.2, life: 0.4, gravity: 0 });
+    sfx.hit();
+    this.scene.remove(s.group);
+    this.shots.splice(i, 1);
   }
 }

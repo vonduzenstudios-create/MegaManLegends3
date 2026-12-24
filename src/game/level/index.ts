@@ -9,6 +9,9 @@ import { buildMarket, FOUNTAIN_RADIUS, PLAZA_HALF, textTexture } from './market'
 import { buildRuinEntrance } from './ruin';
 import { fence } from './props';
 import { buildSky } from './sky';
+import { CITY_START_Z, WORLD } from './cityLayout';
+import { buildCity } from './city';
+import { DrawDistance } from '../../engine/drawDistance';
 
 export interface Level {
   spawn: THREE.Vector3;
@@ -28,6 +31,10 @@ export interface Level {
   fountainCenter: THREE.Vector3;
   update(dt: number, time: number): void;
   inMarket(p: THREE.Vector3): boolean;
+  /** City district name at a spot, or null outside the city districts. */
+  districtAt(p: THREE.Vector3): string | null;
+  /** Hides far-off scenery; call with the camera position each frame. */
+  drawDistance: DrawDistance;
   inFountain(p: THREE.Vector3): boolean;
 }
 
@@ -41,15 +48,26 @@ export function buildLevel(scene: THREE.Scene, world: CollisionWorld): Level {
   const collide = (x: number, y: number, z: number, w: number, h: number, d: number) =>
     world.addBox(new THREE.Vector3(x, y + h / 2, z), new THREE.Vector3(w, h, d));
 
-  scene.add(buildTerrain());
+  const drawDistance = new DrawDistance(230);
+  const terrain = buildTerrain();
+  scene.add(terrain);
+  drawDistance.addMeshes(terrain);
   const cover = buildGroundCover();
   scene.add(cover.group);
 
-  // Invisible walls at the edge of the map (the ridges already discourage it).
-  collide(BOUNDS.minX, -20, (BOUNDS.minZ + BOUNDS.maxZ) / 2, 1, 80, BOUNDS.maxZ - BOUNDS.minZ);
-  collide(BOUNDS.maxX, -20, (BOUNDS.minZ + BOUNDS.maxZ) / 2, 1, 80, BOUNDS.maxZ - BOUNDS.minZ);
-  collide(0, -20, BOUNDS.minZ, BOUNDS.maxX - BOUNDS.minX, 80, 1);
-  collide(0, -20, BOUNDS.maxZ, BOUNDS.maxX - BOUNDS.minX, 80, 1);
+  // Invisible walls round the world: the valley is a narrow strip, the city wide.
+  const W = WORLD;
+  const wall = (x0: number, z0: number, x1: number, z1: number) =>
+    collide((x0 + x1) / 2, -20, (z0 + z1) / 2, Math.max(1, x1 - x0), 90, Math.max(1, z1 - z0));
+  const neck = CITY_START_Z + 10;
+  wall(BOUNDS.minX, BOUNDS.minZ, BOUNDS.minX, neck);
+  wall(BOUNDS.maxX, BOUNDS.minZ, BOUNDS.maxX, neck);
+  wall(BOUNDS.minX, BOUNDS.minZ, BOUNDS.maxX, BOUNDS.minZ);
+  wall(W.minX, neck, BOUNDS.minX, neck);
+  wall(BOUNDS.maxX, neck, W.maxX, neck);
+  wall(W.minX, neck, W.minX, W.maxZ);
+  wall(W.maxX, neck, W.maxX, W.maxZ);
+  wall(W.minX, W.maxZ, W.maxX, W.maxZ);
 
   // --- Crash site --------------------------------------------------------
   // The Marigold is about 22 units long with its nose along local +Z.
@@ -184,7 +202,17 @@ export function buildLevel(scene: THREE.Scene, world: CollisionWorld): Level {
   scene.add(ruin.door, ruin.dark);
 
   // Bake all other static scenery down to a handful of draw calls.
-  scene.add(batchStatic(statics, 32));
+  const baked = batchStatic(statics, 32);
+  scene.add(baked);
+  drawDistance.addMeshes(baked);
+
+  // --- The city north of Saffron Rise ------------------------------------
+  const city = buildCity(world);
+  for (const part of city.districts) {
+    const chunk = batchStatic(part.scenery, 32);
+    scene.add(chunk);
+    drawDistance.addMeshes(chunk);
+  }
   scene.add(market.water, market.spray.group, market.flags);
 
   const fountainCenter = market.fountainCenter;
@@ -209,6 +237,8 @@ export function buildLevel(scene: THREE.Scene, world: CollisionWorld): Level {
     inMarket(p) {
       return Math.abs(p.x - MARKET.x) < PLAZA_HALF + 6 && p.z > MARKET.y - PLAZA_HALF - 8 && p.z < MARKET.y + PLAZA_HALF + 6;
     },
+    districtAt: (p) => city.areaAt(p),
+    drawDistance,
     inFountain(p) {
       return Math.hypot(p.x - fountainCenter.x, p.z - fountainCenter.z) < FOUNTAIN_RADIUS - 0.1 && p.y < fountainCenter.y + 1.0;
     },

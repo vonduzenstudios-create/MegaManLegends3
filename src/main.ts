@@ -25,6 +25,7 @@ import type { AnimState } from './game/playerModel';
 import { Folk } from './game/folkModel';
 import { loadCharacters, loadScenery, model, surroundings } from './engine/models';
 import type { Kickable, Target } from './game/types';
+import { game } from './game/state';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -235,6 +236,11 @@ function startGame() {
 
   player = new Player({ world, projectiles, effects, targets, kickables }, CHARACTERS[PLAYER_ID]);
   player.place(level.spawn, level.spawnYaw);
+  // Pick up where the last session left off (?newgame starts over).
+  if (new URLSearchParams(location.search).has('newgame')) game.reset();
+  else game.load();
+  chestOpen = game.flag('chest.ruin.seekers') === true;
+  player.hasSpecial = game.hasSpecial('special.twin-seekers');
   scene.add(player.rig.root);
   cam.yaw = level.spawnYaw;
 
@@ -290,6 +296,8 @@ let chestOpen = false;
 function openChest() {
   if (!player || chestOpen) return;
   chestOpen = true;
+  game.setFlag('chest.ruin.seekers');
+  game.unlockSpecial('special.twin-seekers');
   player.hasSpecial = true;
   player.specialAmmo = SPECIAL_MAX;
   sfx.chest();

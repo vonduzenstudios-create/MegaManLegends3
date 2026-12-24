@@ -4,7 +4,7 @@ import { celRamp } from '../../../engine/models';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { terrainHeight } from '../layout';
 import { DISTRICTS, DISTRICT_LIST, ROADS, roadAt, type District, type DistrictId } from '../cityLayout';
-import { flagstoneMaterial, streetMaterial } from '../paving';
+import { dirtMaterial, flagstoneMaterial, marbleMaterial, streetMaterial } from '../paving';
 import { collideBuilding, placeBuildings, proxyGeometry, put, SPECS } from './buildings';
 import { textTexture } from '../market';
 
@@ -32,18 +32,24 @@ export function buildCity(world: CollisionWorld): City {
   const collide: Collide = (x, y, z, w, h, d) => world.addBox(new THREE.Vector3(x, y + h / 2, z), new THREE.Vector3(w, h, d));
   const roads = new THREE.Group();
   const street = streetMaterial();
-  for (const road of ROADS) roads.add(roadMesh(road.points, road.half, street));
+  // West Town's lane is left as bare dirt.
+  for (const road of ROADS) if (road.name !== 'yard lane') roads.add(roadMesh(road.points, road.half, street));
   roads.add(signposts(collide));
 
   const parts: CityPart[] = [{ district: null, scenery: roads, proxies: null }];
-  const flags = flagstoneMaterial();
+  const grounds: Record<DistrictId, THREE.Material> = {
+    downtown: flagstoneMaterial(),
+    east: flagstoneMaterial(),
+    uptown: marbleMaterial(),
+    west: dirtMaterial(),
+  };
   const proxyMat = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: celRamp });
   const moving = new THREE.Group();
   const sails: THREE.Object3D[] = [];
 
   for (const d of DISTRICT_LIST) {
     const scenery = new THREE.Group();
-    scenery.add(groundPatch(d.center.x, d.center.y, d.half.x * 2, d.half.y * 2, flags));
+    scenery.add(groundPatch(d.center.x, d.center.y, d.half.x * 2, d.half.y * 2, grounds[d.id]));
     const proxies = new THREE.Group();
     for (const p of placeBuildings(d.id)) {
       const s = SPECS[p.name];
@@ -109,6 +115,17 @@ const LANDMARKS: Record<DistrictId, Landmarks> = {
       g.add(put('city_cart', x, y, z, yaw + Math.PI / 2));
       collide(x, y, z, 1.4, 1.6, 2.4);
     }
+    // Hoardings greet you coming up from Saffron Rise; a newsstand on the square.
+    for (const [x, z, ad] of [[-15, 223, 0], [15, 223, 1], [-40, 284, 2]] as [number, number, number][]) {
+      const b = put('dt_billboard', x, y, z, Math.PI);
+      const face = new THREE.Mesh(new THREE.PlaneGeometry(6.1, 2.75), new THREE.MeshBasicMaterial({ map: advert(ad) }));
+      face.position.set(0, 5.5, 0.07);
+      b.add(face);
+      g.add(b);
+      for (const s of [-1, 1]) collide(x + s * 2.6, y, z - 0.2, 0.3, 5, 0.3);
+    }
+    g.add(put('dt_newsstand', -17, y, 243, -Math.PI / 2));
+    collide(-17, y, 243, 1.7, 2.3, 2.5);
     for (const [x, z] of [[-6, 232], [6.2, 241], [-6.1, 266], [12, 276]]) {
       g.add(put('barrel', x, y, z, x));
       collide(x, y, z, 0.8, 1.0, 0.8);
@@ -120,14 +137,34 @@ const LANDMARKS: Record<DistrictId, Landmarks> = {
     g.add(put('up_observatory', 0, y, 357));
     collide(0, y, 357, 6.4, 16, 6.4);
     collide(0, y, 357, 8.4, 1.2, 8.4);
-    g.add(put('up_gazebo', 17, y, 352));
-    collide(17, y, 352, 1.8, 1.0, 1.8);
-    // Gardens round the observatory.
-    for (const [x, z, k] of [[-12, 348, 0], [-14, 364, 1], [12, 364, 0], [-6, 346, 1], [8, 345, 2], [22, 362, 1]]) tree(g, collide, k, x, y, z, 1.0);
-    for (const [x, z, yaw] of [[-6, 357, Math.PI / 2], [6, 357, -Math.PI / 2], [0, 351, 0]]) g.add(put('bench', x, y, z, yaw));
-    for (const [x, z] of [[-9, 341], [9, 341], [-9, 371], [9, 371], [-26, 346], [26, 366]]) lamp(g, collide, x, y, z, 0);
-    for (const [x, z] of [[-3, 344], [3, 344], [-24, 360], [24, 352]]) {
-      g.add(put('planter', x, y, z, x));
+    // The gilded fountain, the emblem statue and the gazebo in the gardens.
+    g.add(put('up_fountain', 17, y, 354));
+    collide(17, y, 354, 9.4, 0.75, 9.4);
+    collide(17, y, 354, 2.2, 4.6, 2.2);
+    g.add(put('up_statue', 0, y, 346));
+    collide(0, y, 346, 2.4, 4.8, 2.4);
+    g.add(put('up_gazebo', -17, y, 356));
+    collide(-17, y, 356, 1.8, 1.0, 1.8);
+    // A gilded gate where the ramp arrives.
+    const gate = put('up_gate', -28, y, 329.5);
+    const board = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 0.8), new THREE.MeshBasicMaterial({ map: textTexture('UPTOWN', '#22303c', '#f3cf6a', 1024, 186) }));
+    for (const s of [-1, 1]) {
+      const f = board.clone();
+      f.position.set(0, 6.9, s * 0.07);
+      f.rotation.y = s < 0 ? Math.PI : 0;
+      gate.add(f);
+    }
+    g.add(gate);
+    for (const s of [-1, 1]) collide(-28 + s * 4.2, y, 329.5, 1.2, 6.2, 1.2);
+    for (const [x, z, k] of [[-12, 348, 0], [12, 364, 0], [-6, 366, 1], [22, 364, 1], [-24, 364, 0]]) tree(g, collide, k, x, y, z, 1.0);
+    for (const [x, z, yaw] of [[-6, 357, Math.PI / 2], [6, 357, -Math.PI / 2], [10, 349, 0.8]]) g.add(put('bench', x, y, z, yaw));
+    // Gold lamps and clipped topiary line the promenades.
+    for (const [x, z] of [[-9, 341.5], [9, 341.5], [-9, 371.5], [9, 371.5], [-26, 346], [26, 366], [-26, 366], [26, 346], [-21, 336], [-35, 336]]) {
+      g.add(put('up_goldlamp', x, y, z, 0));
+      collide(x, y, z, 0.6, 3.7, 0.6);
+    }
+    for (const [x, z] of [[-4, 344], [4, 344], [-24, 360], [24, 352], [-13, 342], [13, 342], [-13, 372], [13, 372], [5, 366], [-24, 352]]) {
+      g.add(put('up_topiary', x, y, z, x));
       collide(x, y, z, 0.9, 1.1, 0.9);
     }
     mesaEdge(g, d, collide);
@@ -135,25 +172,47 @@ const LANDMARKS: Record<DistrictId, Landmarks> = {
 
   west(g, d, collide) {
     const y = d.height;
+    // The salvage yard where people scrape a living: warehouse, crane, water tower.
     g.add(put('wt_warehouse', -124, y, 157, 0));
     collide(-124, y, 157, 14, 7, 10);
-    g.add(put('wt_warehouse', -91, y, 199.5, Math.PI));
-    collide(-91, y, 199.5, 14, 7, 10);
     g.add(put('wt_crane', -141, y, 160, Math.PI / 2));
     for (const [sx, sz] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) collide(-141 + sz * 1.6, y, 160 + sx * 5.8, 0.6, 8, 0.6);
     g.add(put('wt_watertower', -108, y, 200));
     for (const [sx, sz] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) collide(-108 + sx * 1.8, y, 200 + sz * 1.8, 0.5, 9, 0.5);
     collide(-108, y + 9, 200, 5, 4, 5);
-    // Salvage heaps round the yard.
-    for (const [x, z, k] of [[-112, 154, 0], [-106, 165, 1], [-92, 154, 1], [-138, 168, 0], [-133, 152, 1], [-118, 188, 0], [-145, 190, 1]]) {
+    // Scrap heaps, tyres and dead cars.
+    for (const [x, z, k] of [[-112, 154, 0], [-92, 154, 1], [-138, 168, 0], [-133, 152, 1], [-145, 190, 1], [-120, 204, 0], [-142, 203, 1]]) {
       g.add(put(`wt_scrap${k}`, x, y, z, x * 0.7));
       collide(x, y, z, 2.4, 1.0, 2.4);
     }
-    for (const [x, z] of [[-90, 166], [-96, 167], [-130, 186], [-88, 188]]) {
-      g.add(put('crates', x, y, z, x));
-      collide(x, y, z, 1.4, 1.1, 1.4);
+    for (const [x, z, yaw] of [[-104, 154, 0.3], [-140, 184, 1.4], [-88, 204, 2.6], [-112, 160, 0.05]]) {
+      g.add(put('wt_wreck', x, y, z, yaw));
+      collide(x, y, z, Math.abs(Math.sin(yaw)) > 0.5 ? 2 : 4, 1.7, Math.abs(Math.sin(yaw)) > 0.5 ? 4 : 2);
     }
-    for (let x = -88; x >= -142; x -= 14) lamp(g, collide, x, y, 180.4, Math.PI);
+    for (const [x, z] of [[-96, 157], [-131, 197], [-86, 196], [-146, 172]]) {
+      g.add(put('wt_tyres', x, y, z, x));
+      collide(x, y, z, 1, 1.4, 1);
+    }
+    // Lean-tos and burn barrels where people gather.
+    for (const [x, z, yaw] of [[-145, 160, Math.PI / 2], [-114, 204, Math.PI], [-90, 162, 0.2]]) {
+      g.add(put('wt_leanto', x, y, z, yaw));
+      collide(x, y, z, 0.4, 1.9, 0.4);
+    }
+    for (const [x, z] of [[-125, 185], [-100, 166], [-93, 186], [-138, 160], [-117, 196]]) {
+      g.add(put('wt_burnbarrel', x, y, z));
+      collide(x, y, z, 0.7, 0.9, 0.7);
+    }
+    // Broken fences round the yards.
+    for (const [x, z, yaw] of [[-88, 151, 0], [-91, 151, 0.1], [-116, 151, -0.06], [-146, 180, Math.PI / 2], [-146, 196, Math.PI / 2], [-128, 205.5, 0], [-131, 205.5, 0.05]]) {
+      g.add(put('wt_fence', x, y, z, yaw));
+    }
+    // Washing strung between the shacks.
+    laundry(g, collide, y, [-96, 184.3], [-104, 184.3]);
+    laundry(g, collide, y, [-122, 167.8], [-129, 167.8]);
+    laundry(g, collide, y, [-90, 195], [-90, 201]);
+    // Only two street lamps, and one of them is out.
+    lamp(g, collide, -86, y, 180.6, Math.PI);
+    g.add(put('lamp', -126, y, 180.6, Math.PI + 0.3));
   },
 
   east(g, d, collide, addMoving) {
@@ -176,8 +235,83 @@ const LANDMARKS: Record<DistrictId, Landmarks> = {
       collide(x, y, z, 0.9, 1.1, 0.9);
     }
     for (let x = 88; x <= 142; x += 14) lamp(g, collide, x, y, 171.6, 0);
+    // Allotments behind the mills: vegetable beds inside picket fences, hay and hens.
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) {
+      const x = 100 + i * 4;
+      const z = 201 + j * 2.6;
+      g.add(put('et_vegbed', x, y, z));
+      collide(x, y, z, 3, 0.45, 1.4);
+    }
+    for (const [x, z, yaw] of [[99.5, 198.5, 0], [102.5, 198.5, 0], [113.5, 198.5, 0], [116.5, 198.5, 0], [97.3, 201, Math.PI / 2], [97.3, 204, Math.PI / 2]]) {
+      g.add(put('et_picket', x, y, z, yaw));
+      collide(x, y, z, Math.abs(Math.sin(yaw)) > 0.5 ? 0.2 : 3, 1, Math.abs(Math.sin(yaw)) > 0.5 ? 3 : 0.2);
+    }
+    for (const [x, z] of [[131, 196], [146, 200], [88, 196]]) {
+      g.add(put('et_hay', x, y, z, x));
+      collide(x, y, z, 1.6, 1.4, 1.6);
+    }
+    g.add(put('et_coop', 120, y, 205, Math.PI));
+    collide(120, y, 205, 1.9, 1.7, 1.3);
   },
 };
+
+/** Two posts with a sagging line of washing between them. */
+function laundry(g: THREE.Group, collide: Collide, y: number, a: [number, number], b: [number, number]) {
+  const yaw = Math.atan2(b[0] - a[0], b[1] - a[1]) + Math.PI / 2;
+  for (const [x, z] of [a, b]) {
+    g.add(put('wt_laundrypost', x, y, z, yaw));
+    collide(x, y, z, 0.2, 2.6, 0.2);
+  }
+  const at = (t: number) => new THREE.Vector3(a[0] + (b[0] - a[0]) * t, y + 2.4 - Math.sin(t * Math.PI) * 0.35, a[1] + (b[1] - a[1]) * t);
+  const line = new THREE.CatmullRomCurve3(Array.from({ length: 9 }, (_, i) => at(i / 8)));
+  g.add(new THREE.Mesh(new THREE.TubeGeometry(line, 16, 0.012, 4), new THREE.MeshBasicMaterial({ color: 0xd8d0c0 })));
+  const colors = [0xe8e2d0, 0x3a6ea5, 0xc8524a, 0xf0c040, 0x5f9a5a, 0xb58ae0];
+  const n = Math.floor(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.9);
+  for (let i = 1; i < n; i++) {
+    const p = at(i / n);
+    const h = 0.5 + ((i * 37) % 5) * 0.08;
+    const cloth = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.55, h),
+      new THREE.MeshToonMaterial({ color: colors[(i * 7 + Math.round(a[0])) % colors.length], side: THREE.DoubleSide, gradientMap: celRamp }),
+    );
+    cloth.position.set(p.x, p.y - h / 2, p.z);
+    cloth.rotation.y = yaw;
+    g.add(cloth);
+  }
+}
+
+/** Painted adverts for the downtown hoardings (made-up local firms). */
+function advert(kind: number) {
+  const c = document.createElement('canvas');
+  c.width = 1024;
+  c.height = 460;
+  const x = c.getContext('2d')!;
+  const ads = [
+    { bg: '#c8402c', fg: '#fff3d0', big: 'SPROCKET SODA', small: 'Fizz that fixes your day!', accent: '#f6c344' },
+    { bg: '#23485a', fg: '#ffe3a0', big: 'KILN COFFEE', small: 'Roasted hot as a Graven core', accent: '#d9653a' },
+    { bg: '#f2e0b4', fg: '#3a2a1e', big: 'MARROW & SONS', small: 'Salvage bought and sold · Since forever', accent: '#2f8e92' },
+  ][kind];
+  x.fillStyle = ads.bg;
+  x.fillRect(0, 0, 1024, 460);
+  x.fillStyle = ads.accent;
+  x.fillRect(0, 360, 1024, 100);
+  x.beginPath();
+  x.arc(880, 150, 110, 0, Math.PI * 2);
+  x.fill();
+  x.fillStyle = ads.fg;
+  x.textAlign = 'left';
+  x.font = 'bold 118px "Trebuchet MS", system-ui, sans-serif';
+  x.fillText(ads.big, 40, 200, 760);
+  x.font = 'bold 52px "Trebuchet MS", system-ui, sans-serif';
+  x.fillText(ads.small, 40, 300, 900);
+  x.fillStyle = ads.bg;
+  x.font = 'bold 44px "Trebuchet MS", system-ui, sans-serif';
+  x.fillText('AT ALL GOOD SHOPS DOWNTOWN', 40, 425);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
 
 /** Stone walls dress the cliffs round the uptown mesa, with a balustrade along the top. */
 function mesaEdge(g: THREE.Group, d: District, collide: Collide) {

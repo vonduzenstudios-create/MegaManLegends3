@@ -523,6 +523,293 @@ def market_cart():
     return A
 
 
+# --- District character: the poor west, the gilded north ------------------------
+
+GOLD = 0xE8B840
+MARBLE = 0xF4F1EA
+TARP = (0x3A6EA5, 0x4F8A4A, 0xB0553A, 0x8A7A5A)
+PLANK = (0x8A6A4A, 0x7A5E44, 0x9A7A58, 0x6E5A48)
+
+
+def shack(name, w, d, seed):
+    """A self-built shack: odd planks, a patched tin roof, a tarp, boarded windows. Front +Z."""
+    A = Asset(name)
+    rng = np.random.default_rng(seed)
+    h = 2.7 + rng.uniform(-0.2, 0.3)
+    A.add(box(w, h, d, 0.02, seg=1).move(0, h / 2, 0), PLANK[seed % 4])
+    A.add(box(w + 0.1, 0.25, d + 0.1, 0.02, seg=1).move(0, 0.12, 0), 0x6A6058)
+    for z in (d / 2 + 0.03, -d / 2 - 0.03):  # mismatched planks and patches on front and back
+        x = -w / 2
+        while x < w / 2 - 0.1:
+            pw = rng.uniform(0.25, 0.45)
+            A.add(box(min(pw, w / 2 - x) - 0.03, h - rng.uniform(0, 0.3), 0.04, 0).move(x + pw / 2, h / 2 - 0.1, z), PLANK[int(rng.integers(4))])
+            x += pw
+        for _ in range(2):
+            A.add(box(rng.uniform(0.6, 1.1), rng.uniform(0.5, 0.9), 0.04, 0.01, seg=1).rotate(z=rng.uniform(-8, 8))
+                  .move(rng.uniform(-w / 3, w / 3), rng.uniform(0.6, h - 0.6), z * 1.02), (RUST, ZINC, 0xB08A40)[int(rng.integers(3))], 'metal')
+    # Roof: tin sheets of different colours, sloping back, one curled up.
+    for k in range(3):
+        sw = w / 3 + 0.3
+        corrugated(A, sw, 0, (h + 0.5 + rng.uniform(-0.05, 0.1), h - 0.1), -d / 2 - 0.3, d / 2 + 0.5,
+                   (RUST, ZINC, 0x7A8A6A, 0xA06A40)[int(rng.integers(4))], 0x4A3A30)
+        A.parts[-1][0].move(-w / 3 + k * w / 3, 0, 0)
+        A.parts[-2][0].move(-w / 3 + k * w / 3, 0, 0)
+    for k in range(3):  # rocks and tyres holding the roof down
+        A.add(ball(0.18, 0.12, 0.18, 7, 4).move(rng.uniform(-w / 2.4, w / 2.4), h + 0.4, rng.uniform(-d / 3, d / 3)), 0x7A7470)
+    # A tarp hung over one side.
+    t = TARP[seed % 4]
+    tarp = box(w * 0.55, 0.03, d * 0.9, 0, seg=1).rotate(z=-(55 + rng.uniform(-10, 10)))
+    A.add(tarp.move(w / 2 + 0.55, h - 0.75, 0), t)
+    # Door: a curtain or a crooked plank door.
+    if seed % 2:
+        A.add(box(0.95, 1.95, 0.04, 0).move(-w * 0.18, 1.0, d / 2 + 0.07), TARP[(seed + 1) % 4])
+    else:
+        A.add(box(0.95, 1.95, 0.06, 0.01, seg=1).rotate(z=3).move(-w * 0.18, 1.0, d / 2 + 0.08), PLANK[(seed + 2) % 4])
+    # Boarded-up window.
+    wx = w * 0.24
+    A.add(box(0.8, 0.7, 0.04, 0).move(wx, 1.55, d / 2 + 0.07), 0x1A1A1E)
+    for a in (-24, 18):
+        A.add(box(1.0, 0.12, 0.05, 0).rotate(z=a).move(wx, 1.55, d / 2 + 0.1), PLANK[(seed + 3) % 4])
+    if seed % 3 == 0:  # a dim lit window round the side
+        A.add(box(0.04, 0.5, 0.6, 0).move(-w / 2 - 0.05, 1.6, 0), 0xE0A860, 'glow')
+    A.add(cyl(0.09, 1.3, 8, bevel=0).rotate(z=6).move(-w / 2 + 0.5, h + 0.9, -d / 4), IRON, 'metal')
+    return A
+
+
+def lean_to():
+    """A tarp stretched over poles, a mattress and a crate under it. 3 x 3."""
+    A = Asset('wt_leanto')
+    for x, z, hh in ((-1.4, 1.2, 1.8), (1.4, 1.2, 1.8), (-1.4, -1.2, 1.0), (1.4, -1.2, 1.0)):
+        A.add(cyl(0.05, hh, 6, bevel=0).move(x, hh / 2, z), TIMBER)
+    v = [(-1.6, 1.85, 1.35), (1.6, 1.85, 1.35), (1.6, 1.05, -1.35), (-1.6, 1.05, -1.35)]
+    A.add(Mesh(v, [(0, 1, 2, 3)]).subdivide(2), TARP[0])
+    A.add(Mesh(np.array(v) - [0, 0.02, 0], [(3, 2, 1, 0)]).subdivide(2), shade(TARP[0], 0.7), ink=False)
+    A.add(box(1.8, 0.22, 0.9, 0.06).move(-0.3, 0.11, -0.3), 0xB8A890)
+    A.add(box(0.6, 0.5, 0.6, 0.02).move(1.0, 0.25, 0.4), TIMBER_LT)
+    return A
+
+
+def burn_barrel():
+    A = Asset('wt_burnbarrel')
+    A.add(cyl(0.35, 0.9, 14, bevel=0.02).move(0, 0.45, 0), RUST, 'metal')
+    for y in (0.25, 0.65):
+        A.add(torus(0.36, 0.03, 14, 4).move(0, y, 0), 0x4A3A30, 'metal')
+    for k in range(5):
+        A.add(slab([(-0.12, 0), (0.12, 0), (0, 0.5 + 0.1 * (k % 2))], 0.04, 0).rotate(y=k * 36).move(0, 0.88, 0), (0xFF9A30, 0xFFD060)[k % 2], 'glow')
+    for k in range(3):  # holes punched in the side glow
+        A.add(cyl(0.05, 0.02, 6, bevel=0).rotate(x=90).move(0, 0.35, 0.36).rotate(y=k * 120), 0xFF8A30, 'glow')
+    return A
+
+
+def wreck():
+    """A rusted car shell on blocks, no wheels, doors gone. 4 x 2."""
+    A = Asset('wt_wreck')
+    A.add(box(4.0, 0.7, 1.8, 0.15).move(0, 0.75, 0), RUST, 'metal')
+    A.add(box(2.2, 0.6, 1.6, 0.12, top=(0.8, 0.9)).move(-0.2, 1.4, 0), 0x8A5A3A, 'metal')
+    for s in (-1, 1):
+        A.add(box(1.7, 0.42, 0.04, 0).move(-0.2, 1.42, s * 0.79), 0x1A1C22)
+    A.add(box(0.04, 0.42, 1.3, 0).move(0.83, 1.42, 0), 0x1A1C22)
+    for x in (-1.3, 1.3):
+        for s in (-1, 1):
+            A.add(box(0.35, 0.42, 0.35, 0.02).move(x, 0.21, s * 0.65), 0x8A8480)
+            A.add(cyl(0.38, 0.08, 10, bevel=0).rotate(x=90).move(x, 0.55, s * 0.92), 0x2A2A2C)
+    A.add(box(0.1, 0.25, 1.6, 0.03).move(2.02, 0.75, 0), ZINC, 'metal')
+    return A
+
+
+def tyres():
+    A = Asset('wt_tyres')
+    for k in range(5):
+        A.add(torus(0.36, 0.14, 14, 6).move(0.1 * (k % 2), 0.14 + k * 0.27, -0.05 * (k % 3)), 0x26262A)
+    A.add(torus(0.36, 0.14, 14, 6).rotate(x=75).move(0.8, 0.38, 0.3), 0x26262A)
+    return A
+
+
+def laundry_post():
+    """One post of a washing line; the game strings line and washing between two."""
+    A = Asset('wt_laundrypost')
+    A.add(box(0.12, 2.6, 0.12, 0.02, seg=1).rotate(z=3).move(0, 1.3, 0), TIMBER)
+    A.add(box(0.8, 0.08, 0.08, 0.01, seg=1).move(0, 2.45, 0), TIMBER)
+    return A
+
+
+def broken_fence():
+    """3 m of leaning plank fence with gaps."""
+    A = Asset('wt_fence')
+    rng = np.random.default_rng(3)
+    for x in np.arange(-1.45, 1.5, 0.22):
+        if rng.random() < 0.18:
+            continue
+        hh = rng.uniform(0.9, 1.5)
+        A.add(box(0.16, hh, 0.04, 0).rotate(z=rng.uniform(-7, 7)).move(x, hh / 2, 0), PLANK[int(rng.integers(4))])
+    for y in (0.35, 0.95):
+        A.add(box(3.0, 0.08, 0.05, 0).rotate(z=rng.uniform(-3, 3)).move(0, y, -0.04), TIMBER)
+    return A
+
+
+def glass_tower(name, w, d, floors, glass, seed):
+    """Uptown high-rise: stone podium with a gilded canopy, a glass shaft ribbed in gold, a stepped crown."""
+    A = Asset(name)
+    rng = np.random.default_rng(seed)
+    fh = 3.2
+    A.add(box(w + 1, 6.4, d + 1, 0.05, seg=1).move(0, 3.2, 0), MARBLE)
+    A.add(box(w + 1.3, 0.3, d + 1.3, 0.03, seg=1).move(0, 6.45, 0), GOLD, 'metal')
+    A.add(box(w * 0.6, 0.25, 2.4, 0.03, seg=1).move(0, 3.6, d / 2 + 1.6), GOLD, 'metal')
+    for s in (-1, 1):
+        A.add(cyl(0.08, 3.4, 8, bevel=0).move(s * w * 0.28, 1.9, d / 2 + 2.6), GOLD, 'metal')
+    A.add(box(w * 0.4, 3.0, 0.05, 0).move(0, 2.0, d / 2 + 0.52), 0xFFE6A8, 'glow')
+    top = 6.6 + floors * fh
+    A.add(box(w, top - 6.6, d, 0, seg=1).move(0, 6.6 + (top - 6.6) / 2, 0), glass, 'glass')
+    for k in range(floors):  # lit offices, a strip per floor at random
+        y = 6.6 + k * fh + 1.5
+        for side in range(4):
+            if rng.random() < 0.45:
+                x0 = rng.uniform(-w / 2 + 0.5, w / 4)
+                ww = rng.uniform(1.2, w / 2.5)
+                m = box(ww, 1.6, 0.04, 0).move(x0 + ww / 2, y, d / 2 + 0.03 if side < 2 else w / 2 + 0.03)
+                A.add(m.rotate(y=side * 90), 0xFFF0C0, 'glow')
+        A.add(box(w + 0.12, 0.14, d + 0.12, 0, seg=1).move(0, 6.6 + k * fh, 0), GOLD, 'metal')
+    for x in np.linspace(-w / 2, w / 2, max(3, round(w / 1.6))):  # gold fins
+        for z in (d / 2 + 0.06, -d / 2 - 0.06):
+            A.add(box(0.14, top - 6.6, 0.14, 0).move(x, 6.6 + (top - 6.6) / 2, z), GOLD, 'metal')
+    for z in np.linspace(-d / 2, d / 2, max(3, round(d / 1.6))):
+        for x in (w / 2 + 0.06, -w / 2 - 0.06):
+            A.add(box(0.14, top - 6.6, 0.14, 0).move(x, 6.6 + (top - 6.6) / 2, z), GOLD, 'metal')
+    for k, sc in enumerate((0.85, 0.62, 0.4)):  # stepped crown
+        A.add(box(w * sc, 1.6, d * sc, 0.04, seg=1).move(0, top + 0.8 + k * 1.6, 0), GOLD if k % 2 == 0 else MARBLE, 'metal' if k % 2 == 0 else 'matte')
+    A.add(cyl(0.12, 6, 8, r2=0.02, bevel=0).move(0, top + 4.8 + 3, 0), GOLD, 'metal')
+    A.add(ball(0.35, seg=10, rings=6).move(0, top + 4.9, 0), 0xFF5050, 'glow')
+    return A
+
+
+def grand_fountain():
+    """Three marble tiers with gilded rims, water in every bowl. 10 across."""
+    A = Asset('up_fountain')
+    A.add(lathe([(5.0, 0), (5.0, 0.7), (4.6, 0.75), (4.6, 0.2)], 40, 0.03), MARBLE)
+    A.add(torus(4.8, 0.09, 48, 5).move(0, 0.75, 0), GOLD, 'metal')
+    A.add(cyl(4.6, 0.05, 40, bevel=0).move(0, 0.55, 0), 0x6CC8F0, 'glass', ink=False)
+    for r, y in ((2.4, 2.4), (1.2, 3.9)):
+        A.add(lathe([(0.45, y - 1.6), (0.35, y - 0.4), (r, y - 0.1), (r, y + 0.1), (r - 0.2, y + 0.1)], 32, 0.02), MARBLE)
+        A.add(torus(r, 0.07, 32, 5).move(0, y + 0.1, 0), GOLD, 'metal')
+        A.add(cyl(r - 0.15, 0.04, 32, bevel=0).move(0, y + 0.02, 0), 0x6CC8F0, 'glass', ink=False)
+    A.add(lathe([(0.25, 0), (0.12, 0.8), (0.3, 1.1), (0.02, 1.6)], 12).move(0, 4.0, 0), GOLD, 'metal')
+    for k in range(8):  # falling water sheets between tiers
+        a = k * 45
+        A.add(box(0.5, 1.4, 0.03, 0).move(0, 1.6, 2.35).rotate(y=a), 0xBFE8FF, 'glass', ink=False)
+    return A
+
+
+def topiary():
+    A = Asset('up_topiary')
+    A.add(lathe([(0.35, 0), (0.45, 0.55), (0.5, 0.6), (0.42, 0.62)], 14, 0.02), MARBLE)
+    A.add(torus(0.47, 0.03, 14, 4).move(0, 0.5, 0), GOLD, 'metal')
+    for k, r in enumerate((0.5, 0.38, 0.26)):
+        A.add(ball(r, seg=12, rings=8).move(0, 1.0 + k * 0.72, 0), (0x3E8A44, 0x4E9A4E, 0x3E8A44)[k])
+    A.add(cyl(0.04, 2.0, 6, bevel=0).move(0, 1.5, 0), TIMBER)
+    return A
+
+
+def gold_lamp():
+    A = Asset('up_goldlamp')
+    A.add(lathe([(0.3, 0), (0.3, 0.2), (0.12, 0.35), (0.07, 3.6), (0.1, 3.7)], 12, 0.01), GOLD, 'metal')
+    A.add(box(1.4, 0.07, 0.07, 0.01, seg=1).move(0, 3.6, 0), GOLD, 'metal')
+    for s in (-1, 1):
+        A.add(ball(0.22, seg=12, rings=8).move(s * 0.7, 3.35, 0), 0xFFF2C8, 'glow')
+        A.add(lathe([(0.02, 0.2), (0.24, 0.02), (0.26, 0)], 12).move(s * 0.7, 3.5, 0), GOLD, 'metal')
+    return A
+
+
+def lodestar_statue():
+    """A gilded eight-pointed star on a stepped marble plinth: the city's emblem."""
+    A = Asset('up_statue')
+    for k, (w, h) in enumerate(((3.2, 0.5), (2.4, 0.6), (1.6, 1.6))):
+        A.add(box(w, h, w, 0.04, seg=1).move(0, sum(x[1] for x in ((3.2, 0.5), (2.4, 0.6), (1.6, 1.6))[:k]) + h / 2, 0), MARBLE)
+    pts = []
+    for i in range(16):
+        a = i * math.pi / 8
+        r = 1.3 if i % 2 == 0 else 0.45
+        pts.append((math.sin(a) * r, math.cos(a) * r))
+    A.add(slab(pts, 0.3, 0.04).move(0, 4.2, 0), GOLD, 'metal')
+    A.add(ball(0.3, seg=12, rings=8).move(0, 4.2, 0.2), 0xFFF2C8, 'glow')
+    return A
+
+
+def uptown_gate():
+    """Marble pillars and a gilded arch where the ramp reaches uptown; the game paints the name board."""
+    A = Asset('up_gate')
+    for s in (-1, 1):
+        A.add(box(1.2, 6.0, 1.2, 0.05, seg=1).move(s * 4.2, 3.0, 0), MARBLE)
+        A.add(box(1.4, 0.3, 1.4, 0.03, seg=1).move(s * 4.2, 6.15, 0), GOLD, 'metal')
+        A.add(ball(0.4, seg=12, rings=8).move(s * 4.2, 6.7, 0), GOLD, 'metal')
+    A.add(sweep([(math.cos(t) * 4.2, 6.0 + math.sin(t) * 2.6, 0) for t in np.linspace(0, math.pi, 25)], 0.18, seg=8), GOLD, 'metal')
+    A.add(box(4.6, 0.9, 0.12, 0.03, seg=1).move(0, 6.9, 0), 0x2A3A4A)
+    return A
+
+
+def billboard():
+    """A painted hoarding on iron legs over the downtown rooftops; the game paints the advert."""
+    A = Asset('dt_billboard')
+    for s in (-1, 1):
+        A.add(box(0.2, 5.0, 0.2, 0.02, seg=1).move(s * 2.6, 2.5, -0.2), IRON, 'metal')
+    A.add(box(6.4, 3.0, 0.2, 0.03, seg=1).move(0, 5.5, -0.15), 0x3A3A40)
+    A.add(box(6.6, 0.1, 0.6, 0.02, seg=1).move(0, 3.95, 0.1), IRON, 'metal')
+    for x in (-2.2, 0, 2.2):
+        A.add(sweep([(x, 7.0, -0.1), (x, 7.4, 0.3), (x, 7.2, 0.6)], 0.03, seg=5, samples=6), IRON, 'metal')
+        A.add(ball(0.12, seg=8, rings=5).move(x, 7.1, 0.6), 0xFFF2C8, 'glow')
+    return A
+
+
+def newsstand():
+    A = Asset('dt_newsstand')
+    A.add(box(2.4, 2.2, 1.6, 0.04, seg=1).move(0, 1.1, 0), 0x2F7F6A)
+    A.add(box(2.8, 0.18, 2.1, 0.03, seg=1).move(0, 2.3, 0.15), 0xC8524A)
+    A.add(box(2.0, 0.9, 0.5, 0.03, seg=1).move(0, 0.95, 1.0), TIMBER_LT)
+    for k in range(6):
+        A.add(box(0.28, 0.02, 0.36, 0).rotate(x=-20).move(-0.8 + k * 0.32, 1.42, 1.05), (CREAM, 0xF0D060, 0xE0E8F0)[k % 3], ink=False)
+    A.add(box(1.8, 0.4, 0.04, 0).move(0, 1.95, 0.82), 0xFFE3A0, 'glow')
+    return A
+
+
+def veg_bed():
+    """A raised vegetable bed for East Town's allotments. 3 x 1.4."""
+    A = Asset('et_vegbed')
+    A.add(box(3.0, 0.4, 1.4, 0.03, seg=1).move(0, 0.2, 0), TIMBER)
+    A.add(box(2.8, 0.06, 1.2, 0).move(0, 0.41, 0), 0x5A4030, ink=False)
+    for i in range(6):
+        for j in range(2):
+            A.add(ball(0.2, 0.16, 0.2, 8, 5).move(-1.15 + i * 0.46, 0.5, -0.3 + j * 0.6), (LEAF, 0x78B957, 0xD9653A)[(i + j) % 3], ink=False)
+    return A
+
+
+def picket():
+    """3 m of white picket fence."""
+    A = Asset('et_picket')
+    for x in np.arange(-1.4, 1.5, 0.2):
+        A.add(slab([(-0.05, 0), (0.05, 0), (0.05, 0.9), (0, 1.0), (-0.05, 0.9)], 0.03, 0), 0xF4F0E4)
+        A.parts[-1][0].move(x, 0, 0)
+    for y in (0.25, 0.7):
+        A.add(box(3.0, 0.07, 0.04, 0).move(0, y, -0.04), 0xE4E0D4)
+    return A
+
+
+def hay():
+    A = Asset('et_hay')
+    A.add(cyl(0.7, 1.2, 16, bevel=0.1).rotate(x=90).move(0, 0.7, 0), 0xE0C060)
+    A.add(box(1.0, 0.5, 0.6, 0.06).move(1.3, 0.25, 0.2), 0xD8B858)
+    return A
+
+
+def coop():
+    A = Asset('et_coop')
+    A.add(box(1.8, 1.0, 1.2, 0.03, seg=1).move(0, 0.9, 0), 0xC8584A)
+    for x in (-0.8, 0.8):
+        for z in (-0.5, 0.5):
+            A.add(box(0.08, 0.4, 0.08, 0).move(x, 0.2, z), TIMBER)
+    A.add(slab([(-0.75, 0), (0.75, 0), (0, 0.6)], 2.0, 0.02).move(0, 1.4, 0).rotate(y=90), 0x7C5A44)
+    A.add(box(0.3, 0.06, 1.0, 0).rotate(x=-30).move(0.3, 0.3, 0.9), TIMBER_LT)
+    return A
+
+
 # --- the build ----------------------------------------------------------------
 
 # name, w, d, floors, wall, roof, roof style, ground floor, cloth, shutter, balconies
@@ -555,6 +842,12 @@ def build():
     for A in (signal_mast(), balustrade(), retaining_wall(), scrap_pile(0), scrap_pile(1), signpost(), market_cart()):
         A.build(ao_range=0.5, ground=True, rays=12)
     sails().build(ao_range=0.4, ground=False, rays=8)
+    for i, (w, d) in enumerate(((4.5, 4), (4, 3.5), (5, 4), (3.5, 3.5), (4.5, 3.5))):
+        shack(f'wt_shack{i}', w, d, i + 11).build(ao_range=0.6, ground=True, rays=10)
+    for A in (glass_tower('up_tower0', 10, 10, 8, 0x6FA8C8, 5), glass_tower('up_tower1', 8, 8, 6, 0x88B8A8, 9), grand_fountain(), uptown_gate(), billboard(), newsstand(), coop()):
+        A.build(ao_range=0.8, ground=True, rays=10)
+    for A in (lean_to(), burn_barrel(), wreck(), tyres(), laundry_post(), broken_fence(), topiary(), gold_lamp(), lodestar_statue(), veg_bed(), picket(), hay()):
+        A.build(ao_range=0.4, ground=True, rays=10)
 
 
 if __name__ == '__main__':

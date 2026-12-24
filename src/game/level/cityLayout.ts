@@ -129,6 +129,10 @@ export const ROADS: Road[] = [
   // Back roads from the outer towns into downtown make a loop.
   { name: 'west road', points: [[-80, 196, 3], [-60, 222, 5], [-46, 240, 6]], half: 3.5 },
   { name: 'east road', points: [[80, 196, 9], [60, 222, 7], [46, 240, 6]], half: 3.5 },
+  // Cross streets inside the districts.
+  { name: 'exchange street', points: [[-44, 274, 6], [44, 274, 6]], half: 4 },
+  { name: 'yard lane', points: [[-80, 176, 3], [-146, 176, 3]], half: 4 },
+  { name: 'mill lane', points: [[80, 176, 9], [146, 176, 9]], half: 4 },
   // The ramp climbs the face of the uptown mesa.
   { name: 'uptown ramp', points: [[34, 294, 6], [-34, 316, 15], [-28, 330, 18]], half: 3.5, ease: 1.5 },
 ];

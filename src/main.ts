@@ -58,7 +58,7 @@ const SUN_OFFSET = new THREE.Vector3(30, 46, -14);
 const TITLE_SUN = new THREE.Vector3(26, 40, 34);
 
 // Everything below builds straight from the Blender models, so fetch them first.
-await Promise.all([loadScenery(['crash', 'nature', 'town', 'ruin', 'gravens', 'items']), loadCharacters('kit'), loadCharacters('folk')]);
+await Promise.all([loadScenery(['crash', 'nature', 'town', 'city', 'ruin', 'gravens', 'items']), loadCharacters('kit'), loadCharacters('folk')]);
 document.getElementById('loading')?.remove();
 
 const world = new CollisionWorld();

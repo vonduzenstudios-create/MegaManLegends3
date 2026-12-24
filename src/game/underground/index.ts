@@ -138,16 +138,22 @@ export function buildUnderground(scene: THREE.Scene, world: CollisionWorld, ctx:
     kiosk.position.set(v.x, vy, v.z);
     kiosk.rotation.y = v.yaw;
     for (const side of [-1, 1]) {
+      const col = model('ruin_col0');
+      col.position.set(side * 2.0, 0, -0.2);
+      col.scale.set(0.8, 1.15, 0.8);
+      col.rotation.y = side * 0.4;
+      kiosk.add(col);
       const jamb = model('vault_jamb');
-      jamb.position.set(side * 1.6, 0, 0);
-      jamb.scale.set(1.4, 3.6, 1.6);
+      jamb.position.set(side * 1.45, 0, 0);
+      jamb.scale.set(1, 3.6, 1.2);
       kiosk.add(jamb);
     }
     const lintel = model('vault_lintel');
     lintel.position.set(0, 3.6, 0);
-    lintel.scale.set(4.2, 1.1, 1.6);
+    lintel.scale.set(4.6, 1.2, 1.4);
     const key = model('vault_key');
-    key.position.set(0, 3.6, 0.1);
+    key.position.set(0, 3.7, 0.12);
+    key.scale.setScalar(1.3);
     const dark = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 3.6), new THREE.MeshBasicMaterial({ color: 0x05060a }));
     dark.position.set(0, 1.8, -0.05);
     const slab = model('vault_gate');
@@ -158,8 +164,8 @@ export function buildUnderground(scene: THREE.Scene, world: CollisionWorld, ctx:
     const fwd = new THREE.Vector3(Math.sin(v.yaw), 0, Math.cos(v.yaw));
     const side = new THREE.Vector3(fwd.z, 0, -fwd.x);
     for (const k of [-1, 1]) {
-      const p = kiosk.position.clone().addScaledVector(side, k * 1.6);
-      world.addBox(p.setY(vy + 2.2), new THREE.Vector3(1.0, 4.4, 1.0));
+      const p = kiosk.position.clone().addScaledVector(side, k * 1.8);
+      world.addBox(p.setY(vy + 2.2), new THREE.Vector3(1.4, 4.4, 1.4));
     }
     // The stairway behind the door is only painted on; you go down by the prompt.
     world.addBox(kiosk.position.clone().addScaledVector(fwd, -0.9).setY(vy + 2), Math.abs(fwd.x) > 0.5 ? new THREE.Vector3(1.2, 4, 3.4) : new THREE.Vector3(3.4, 4, 1.2));
@@ -305,7 +311,7 @@ export function buildUnderground(scene: THREE.Scene, world: CollisionWorld, ctx:
               goTo(l.pos, l.yaw, 'ruin', 'THE UNDERVAULT');
             }
           },
-        });
+        }, 2.8);
       }
     }
     return best ? (best as { i: Interaction }).i : null;

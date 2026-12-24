@@ -40,6 +40,26 @@ fight through the Gravens, grab the Twin Seekers from the chest on the
 ledge in the first big hall, and face Vaultback in the chamber at
 the end. Beat it and pick up the Graven core to finish the demo.
 
+### Below the city
+
+Every district has a manhole down to **the Runnels** (brick storm drains) and
+a stone stairway down to **the Undervault** (older catacombs). Only the
+downtown manhole opens from the street at first; every other way up is bolted
+from below, and climbing it once opens it for good, so each trip down unlocks
+a shortcut.
+
+- The Runnels ring joins all four districts. A cross of shortcuts runs through
+  the cistern in the middle, barred by grates until you turn the valve in the
+  north-east corner. Copper Sumper drones patrol the drains.
+- A hole in the south-west corner drops into the Undervault. Its crossing is
+  guarded; beat the guardians to open the reliquary. A crawlway at its south
+  end breaks into the old vault under the hill.
+- Chests and junk heaps hold junk to refine at the repair shop, including both
+  halves of the jet skates and the Lodestar Core.
+
+Maps, loot and entrance spots live in `src/game/underground/` (`maps.ts`,
+`loot.ts`, `links.ts`).
+
 ## Models
 
 Every model is built by a script, so changes are made in code and rebuilt:
@@ -55,6 +75,7 @@ node tools/pack-models.mjs town.glb              # writes public/models/town.glb
 | `kit.py`, `folk.py` | The hero and the townsfolk (shared skeleton in `person.py`, animation in `clips.py`) |
 | `crash.py`, `nature.py`, `town.py`, `ruin.py` | The crash site, valley, Saffron Rise and the ruin |
 | `gravens.py`, `items.py` | Enemies, the boss, pickups and the can |
+| `sewer.py` | The Runnels kit (walls, vaulting, curbs, ladders, grates, valve, manholes, junk) and the Sumper drones |
 
 There are no textures: colour, soft shadowing and edge wear are baked into
 vertex colours, and `src/engine/models.ts` adds the cel shading and ink

@@ -234,7 +234,9 @@ export function buildUndervault(scene: THREE.Scene, world: CollisionWorld): Unde
   const turrets: THREE.Vector3[] = [];
   const flyers: THREE.Vector3[] = [];
   let k = 0;
+  const nearStairs = (c: number, r: number) => Object.values(DIRS).some(([dc, dr]) => 'NSWEX'.includes(grid.at(c + dc, r + dr)));
   for (const { c, r } of grid.cells('.=')) {
+    if (nearStairs(c, r)) continue;
     const axis = B.straight(c, r);
     if (!axis) {
       if (k % 4 === 0) turrets.push(grid.world(c, r, 1.8, 0, -1.8));

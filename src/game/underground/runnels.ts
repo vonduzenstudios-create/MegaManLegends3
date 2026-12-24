@@ -8,8 +8,11 @@ import { DIRS, type Dir, Grid } from './grid';
 import { CELL, type District, RUNNELS } from './maps';
 import { channelMaterial, flatQuads, lightShaft, walkwayMaterial, waterMaterial } from './textures';
 
-/** The Runnels sit far to the west of everything, out of sight of the city. */
-export const RUNNELS_ORIGIN = new THREE.Vector3(-1000, 0, 0);
+/**
+ * The Runnels sit far to the south of everything, out of sight of the city.
+ * (The old vault is at x +1000 and the repair shop at x -1000.)
+ */
+export const RUNNELS_ORIGIN = new THREE.Vector3(0, 0, -1500);
 
 const TUNNEL_H = 5;
 const CISTERN_H = 8;
@@ -81,7 +84,7 @@ export function buildRunnels(scene: THREE.Scene, world: CollisionWorld): Runnels
 
   const outside = world.groundHeight;
   world.groundHeight = (x, z) => {
-    if (x > -1200 && x < -800) {
+    if (z > O.z - 200 && z < O.z + 200) {
       const gx = Math.floor((x - O.x + grid.w * (CELL / 2)) / SUB_SIZE);
       const gz = Math.floor((grid.h * (CELL / 2) - (z - O.z)) / SUB_SIZE);
       return O.y + (isChannel(gx, gz) ? -CHANNEL_DEPTH : 0);
@@ -201,7 +204,7 @@ export function buildRunnels(scene: THREE.Scene, world: CollisionWorld): Runnels
   B.put('sewer_crate', pump.clone().add(new THREE.Vector3(5, 0, 4.5)), 0.4);
   B.put('sewer_crate', pump.clone().add(new THREE.Vector3(5.6, 0.9, 4.3)), 1.1, 0.8, 0.8, 0.8);
   world.addBox(pump.clone().add(new THREE.Vector3(5.2, 0.9, 4.4)), new THREE.Vector3(1.6, 1.8, 1.2));
-  const glow = lightShaft(0.6, 3.2, CISTERN_H, 0x9fffe0, 0.07);
+  const glow = lightShaft(0.6, 3.2, CISTERN_H, 0x9fffe0, 0.04);
   glow.position.copy(cisternCentre).setY(O.y + CISTERN_H / 2);
   scene.add(glow);
 
@@ -337,7 +340,7 @@ export function buildRunnels(scene: THREE.Scene, world: CollisionWorld): Runnels
       return !!cell && grid.at(cell[0], cell[1]) === 'C';
     },
     inWater(p) {
-      return p.x < -500 && world.groundHeight(p.x, p.z) < O.y - 0.1 && p.y < O.y + WATER_Y + 0.1;
+      return p.z < -1000 && world.groundHeight(p.x, p.z) < O.y - 0.1 && p.y < O.y + WATER_Y + 0.1;
     },
     setGrates(open, instant = false) {
       if (open === gratesOpen) return;
@@ -358,7 +361,7 @@ export function buildRunnels(scene: THREE.Scene, world: CollisionWorld): Runnels
       gateLift += Math.sign(goal - gateLift) * Math.min(Math.abs(goal - gateLift), dt * 1.6);
       for (const g of grates) g.mesh.position.y = O.y + gateLift;
       waterMat.map!.offset.set(Math.sin(time * 0.3) * 0.05, time * 0.12);
-      (glow.material as THREE.MeshBasicMaterial).opacity = 0.06 + Math.sin(time * 0.7) * 0.015;
+      (glow.material as THREE.MeshBasicMaterial).opacity = 0.035 + Math.sin(time * 0.7) * 0.01;
     },
   };
 }

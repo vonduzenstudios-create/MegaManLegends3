@@ -10,8 +10,8 @@ import { type District, UNDERVAULT } from './maps';
 import type { Anchor, NetworkSpot } from './runnels';
 import { lightShaft } from './textures';
 
-/** The Undervault lies further west again, below and beyond the Runnels. */
-export const UNDERVAULT_ORIGIN = new THREE.Vector3(-2000, 0, 0);
+/** The Undervault lies further south again, beyond the Runnels. */
+export const UNDERVAULT_ORIGIN = new THREE.Vector3(0, 0, -2500);
 
 const HALL_H = 6;
 const CROSSING_H = 9;
@@ -43,7 +43,7 @@ export function buildUndervault(scene: THREE.Scene, world: CollisionWorld): Unde
   const rand = mulberry32(91);
 
   const outside = world.groundHeight;
-  world.groundHeight = (x, z) => (x > -2200 && x < -1800 ? O.y : outside(x, z));
+  world.groundHeight = (x, z) => (z > O.z - 200 && z < O.z + 200 ? O.y : outside(x, z));
 
   const crossing = grid.cells('C');
   const centre = crossing.reduce((a, { c, r }) => a.add(grid.world(c, r)), new THREE.Vector3()).divideScalar(crossing.length);

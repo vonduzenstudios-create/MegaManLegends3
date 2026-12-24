@@ -69,7 +69,7 @@ const ruin = buildRuinInterior(scene, world);
 // Outdoors and underground share one scene; swap the sky, fog and light.
 const fieldSky = { background: scene.background, fog: scene.fog };
 const ruinSky = { background: new THREE.Color(0x07080d), fog: new THREE.Fog(0x0b0f1a, 14, 60) };
-const runnelsSky = { background: new THREE.Color(0x0d0907), fog: new THREE.Fog(0x16100b, 12, 55) };
+const runnelsSky = { background: new THREE.Color(0x0d0907), fog: new THREE.Fog(0x120d09, 18, 70) };
 const shopSky = { background: new THREE.Color(0x1a120c), fog: new THREE.Fog(0x2a1c12, 10, 40) };
 function setEnvironment(env: Environment | boolean, shop = false) {
   const kind: Environment = env === true ? 'ruin' : env === false ? 'field' : env;

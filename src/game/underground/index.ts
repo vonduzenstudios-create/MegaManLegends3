@@ -278,7 +278,7 @@ export function buildUnderground(scene: THREE.Scene, world: CollisionWorld, ctx:
       const d = Math.hypot(pos.x - p.x, pos.z - p.z);
       if (d < range && Math.abs(pos.y - p.y) < 2 && (!best || d < best.d)) best = { d, i };
     };
-    if (p.x < -500) {
+    if (p.z < -1000) {
       for (const s of runnels.spots) consider(s.pos, spotAction(s));
       for (const s of vault.spots) consider(s.pos, spotAction(s));
       if (reliquaryReady() && !game.flag('chest.undervault.reliquary')) consider(vault.reliquary.pos, { label: 'Open the reliquary', act: openReliquary }, 2.6);
@@ -334,7 +334,7 @@ export function buildUnderground(scene: THREE.Scene, world: CollisionWorld, ctx:
     runnels,
     vault,
     /** Is this point anywhere underground (not counting the old vault)? */
-    contains: (p: THREE.Vector3) => p.x < -500,
+    contains: (p: THREE.Vector3) => p.z < -1000,
     interaction,
     /** Fixed-step update for the creatures down here. */
     step(dt: number, hero: Hero | null) {
@@ -418,7 +418,7 @@ export function buildUnderground(scene: THREE.Scene, world: CollisionWorld, ctx:
     },
     /** Where to come back after falling underground, or null. */
     respawn(p: THREE.Vector3) {
-      if (p.x > -500 || !lastAnchor) return null;
+      if (p.z > -1000 || !lastAnchor) return null;
       if (ambush && !ambush.every((e) => !e.alive)) {
         for (const e of ambush) if (e.alive) e.despawn();
         ambush = null;

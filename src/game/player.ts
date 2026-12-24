@@ -8,6 +8,8 @@ import type { CharacterDef } from './characters';
 import type { Projectiles } from './projectiles';
 import type { Effects } from './effects';
 import type { Kickable, Target } from './types';
+import { game } from './state';
+import { gaugesFor, getSpecial, shotStats, type GaugeSet, type ShotStats, type SpecialDef } from './weapons/catalogue';
 
 const GROUND_ACCEL = 45;
 const AIR_ACCEL = 14;
@@ -17,15 +19,13 @@ const COYOTE_TIME = 0.1;
 const TURN_SPEED = 14;
 const RADIUS = 0.32;
 const HEIGHT = 1.5;
-const FIRE_INTERVAL = 0.14;
-const MAX_SHOTS = 4;
 const KICK_TIME = 0.42;
 const KICK_HIT_AT = 0.12;
 const LOCK_RANGE = 26;
 const INVULN_TIME = 1.4;
 const HURT_TIME = 0.35;
-export const SPECIAL_MAX = 6;
-const SPECIAL_RECHARGE = 3.5;
+/** Most special ammo pips the HUD ever needs (a fully upgraded special). */
+export const SPECIAL_MAX = 12;
 
 export interface PlayerContext {
   world: CollisionWorld;
@@ -44,9 +44,11 @@ export class Player {
   life: number;
   readonly maxLife: number;
   lockTarget: Target | null = null;
-  /** Twin Seekers: unlocked from the chest in the ruin. */
-  hasSpecial = false;
-  specialAmmo = SPECIAL_MAX;
+  /** Gauntlet gauges and the shot they make, from the equipped parts. */
+  gauges: GaugeSet = gaugesFor(game.parts);
+  private shot: ShotStats = shotStats(this.gauges);
+  /** Rounds left per special weapon id; each refills on its own. */
+  private ammo = new Map<string, number>();
   private specialCharge = 0;
   private invuln = 0;
   private hurtTimer = 0;
@@ -80,6 +82,52 @@ export class Player {
   constructor(private ctx: PlayerContext, readonly def: CharacterDef) {
     this.rig = def.build();
     this.life = this.maxLife = def.maxLife;
+    game.subscribe((kind) => {
+      if (kind === 'parts' || kind === 'items' || kind === 'load') {
+        this.gauges = gaugesFor(game.parts);
+        this.shot = shotStats(this.gauges);
+      }
+    });
+  }
+
+  /** The equipped special weapon, if any. */
+  get special(): SpecialDef | null {
+    const id = game.equippedSpecial;
+    return id ? (getSpecial(id) ?? null) : null;
+  }
+
+  get hasSpecial() {
+    return this.special !== null;
+  }
+
+  private specialStat(def: SpecialDef, stat: 'damage' | 'ammo' | 'recharge') {
+    const lvl = game.specialLevel(def.id, stat === 'damage' ? 'power' : stat);
+    return def[stat][Math.min(lvl, def[stat].length - 1)];
+  }
+
+  get specialMax() {
+    const def = this.special;
+    return def ? this.specialStat(def, 'ammo') : 0;
+  }
+
+  get specialAmmo() {
+    const def = this.special;
+    return def ? Math.min(this.ammo.get(def.id) ?? this.specialMax, this.specialMax) : 0;
+  }
+
+  set specialAmmo(n: number) {
+    const def = this.special;
+    if (def) this.ammo.set(def.id, n);
+  }
+
+  /** Switch to the next unlocked special weapon. */
+  cycleSpecial() {
+    const list = game.specials;
+    if (list.length < 2) return;
+    const i = list.indexOf(game.equippedSpecial ?? '');
+    game.equipSpecial(list[(i + 1) % list.length]);
+    this.specialCharge = 0;
+    sfx.lockOn();
   }
 
   /** Put the player somewhere new (spawn, respawn). */
@@ -117,7 +165,7 @@ export class Player {
     this.life = this.maxLife;
     this.invuln = INVULN_TIME;
     this.hurtTimer = 0;
-    this.specialAmmo = SPECIAL_MAX;
+    this.ammo.clear();
   }
 
   get head() {
@@ -193,15 +241,17 @@ export class Player {
     const flat = Math.hypot(aimGoal.x - this.pos.x, aimGoal.z - this.pos.z);
     this.aimPitch = Math.atan2(aimGoal.y - (this.pos.y + 1.1), Math.max(flat, 0.5));
 
-    // --- Twin Seekers ---
-    if (this.hasSpecial && this.specialAmmo < SPECIAL_MAX) {
+    // --- Special weapon ---
+    const special = this.special;
+    if (special && this.specialAmmo < this.specialMax) {
       this.specialCharge += dt;
-      if (this.specialCharge >= SPECIAL_RECHARGE) {
+      if (this.specialCharge >= this.specialStat(special, 'recharge')) {
         this.specialCharge = 0;
-        this.specialAmmo++;
+        this.specialAmmo = this.specialAmmo + 1;
       }
     }
-    if (input.special && this.hasSpecial && this.specialAmmo > 0 && !kicking) this.fireSpecial(camForward, aimPoint);
+    if (input.cycleSpecial) this.cycleSpecial();
+    if (input.special && special && this.specialAmmo > 0 && !kicking) this.fireSpecial(special, camForward, aimPoint);
 
     // --- Kick ---
     if (input.kick && !kicking) {
@@ -231,16 +281,56 @@ export class Player {
       const y = dir.normalize().y;
       dir.copy(this.forward).setY(y);
     }
-    if (this.ctx.projectiles.count >= MAX_SHOTS) return;
-    this.fireCooldown = FIRE_INTERVAL;
-    this.ctx.projectiles.fire(muzzle, dir, { homing: this.lockTarget });
+    const shot = this.shot;
+    if (this.ctx.projectiles.count >= shot.maxShots) return;
+    this.fireCooldown = shot.interval;
+    this.ctx.projectiles.fire(muzzle, dir, {
+      homing: this.lockTarget,
+      damage: shot.damage,
+      range: shot.range,
+      size: 1 + this.gauges.attack * 0.09,
+    });
   }
 
-  /** Two missiles, one from each side, curling in on the target. */
-  private fireSpecial(camForward: THREE.Vector3, aimPoint: THREE.Vector3) {
-    this.specialAmmo--;
+  private fireSpecial(def: SpecialDef, camForward: THREE.Vector3, aimPoint: THREE.Vector3) {
+    this.specialAmmo = this.specialAmmo - 1;
     this.specialCharge = 0;
     this.aimTimer = 0.5;
+    const damage = this.specialStat(def, 'damage');
+    const power = game.specialLevel(def.id, 'power');
+    if (def.id === 'special.kiln-mortar') this.fireMortar(damage, power, camForward, aimPoint);
+    else if (def.id === 'special.tether-coil') this.fireTether(damage, power, camForward);
+    else this.fireSeekers(damage, camForward, aimPoint);
+  }
+
+  /** Kiln Mortar: lob a shell in an arc that lands on the target or the crosshair. */
+  private fireMortar(damage: number, power: number, camForward: THREE.Vector3, aimPoint: THREE.Vector3) {
+    const target = this.lockTarget ?? this.pickTarget(camForward, 30);
+    const goal = (target ? target.center : aimPoint).clone();
+    const origin = this.pos.clone().setY(this.pos.y + 1.3).addScaledVector(this.forward, 0.4);
+    const flatV = goal.clone().sub(origin).setY(0);
+    const dist = Math.min(30, Math.max(3, flatV.length()));
+    const t = 0.55 + dist / 30; // flight time grows with distance
+    const vel = flatV.normalize().multiplyScalar(dist / t);
+    vel.y = (goal.y - origin.y + 0.5 * 18 * t * t) / t;
+    this.ctx.projectiles.fireMortar(origin, vel, damage, 3 + power * 0.5);
+    sfx.missile();
+  }
+
+  /** Tether Coil: an arc that leaps to more foes with each power level. */
+  private fireTether(damage: number, power: number, camForward: THREE.Vector3) {
+    const first = this.lockTarget ?? this.pickTarget(camForward, 16);
+    this.rig.root.updateMatrixWorld(true);
+    const from = this.rig.muzzle.getWorldPosition(new THREE.Vector3());
+    if (!first) {
+      // Nothing in reach: a harmless crackle so the shot still reads.
+      this.ctx.effects.burst(from.addScaledVector(this.forward, 1.2), { color: 0x9fe8ff, count: 12, speed: 3, gravity: 0 });
+    } else this.ctx.projectiles.chainArc(from, first, { damage, jumps: 2 + power, reach: 7 + power });
+    sfx.laser();
+  }
+
+  /** Twin Seekers: two missiles, one from each side, curling in on the target. */
+  private fireSeekers(damage: number, camForward: THREE.Vector3, aimPoint: THREE.Vector3) {
     const target = this.lockTarget ?? this.pickTarget(camForward, 34);
     const goal = target ? target.center : aimPoint;
     const f = this.forward;
@@ -249,7 +339,7 @@ export class Player {
       const origin = this.pos.clone().setY(this.pos.y + 1.2).addScaledVector(right, s * 0.35);
       // Launch up and outward first so they arc in.
       const dir = goal.clone().sub(origin).normalize().addScaledVector(right, s * 0.8).setY(0.7);
-      this.ctx.projectiles.fireMissile(origin, dir, target);
+      this.ctx.projectiles.fireMissile(origin, dir, target, damage);
     }
     sfx.missile();
   }

@@ -27,6 +27,8 @@ import type { AnimState } from './game/playerModel';
 import { Folk } from './game/folkModel';
 import { loadCharacters, loadScenery, model, surroundings } from './engine/models';
 import type { Kickable, Target } from './game/types';
+import { game } from './game/state';
+import { GearMenu } from './game/ui/gearMenu';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const scene = new THREE.Scene();
@@ -197,6 +199,8 @@ const hudEl = $('hud');
 const chitsEl = $('chits-count');
 const specialEl = $('special');
 const pipsEl = $('special-pips');
+const specialNameEl = $('special-name');
+const gear = new GearMenu(document.body);
 const bossEl = $('boss');
 const bossFill = $('boss-fill');
 const overlayEl = $('overlay');
@@ -236,6 +240,10 @@ function startGame() {
 
   player = new Player({ world, projectiles, effects, targets, kickables }, CHARACTERS[PLAYER_ID]);
   player.place(level.spawn, level.spawnYaw);
+  // Pick up where the last session left off (?newgame starts over).
+  if (new URLSearchParams(location.search).has('newgame')) game.reset();
+  else game.load();
+  chestOpen = game.flag('chest.ruin.seekers') === true;
   scene.add(player.rig.root);
   cam.yaw = level.spawnYaw;
 
@@ -291,13 +299,17 @@ let chestOpen = false;
 function openChest() {
   if (!player || chestOpen) return;
   chestOpen = true;
-  player.hasSpecial = true;
-  player.specialAmmo = SPECIAL_MAX;
+  game.setFlag('chest.ruin.seekers');
+  game.unlockSpecial('special.twin-seekers');
+  game.equipSpecial('special.twin-seekers');
+  game.give('part.long-barrel');
+  player.specialAmmo = player.specialMax;
   sfx.chest();
   effects.burst(ruin.chestSpot.clone().setY(ruin.chestSpot.y + 0.8), { color: 0xffe14a, count: 20, speed: 4, gravity: 0 });
   openDialog('Got the Twin Seekers!', [
     'A shoulder-mounted launcher that fires two homing missiles at once.',
     'Press Q, middle click or RB to fire. Ammo recharges over time, and lock-on picks the target.',
+    'Under it, wrapped in oilcloth: a Long Barrel gauntlet part. Press Tab or View to fit it. Shots fly farther, but hit a little softer.',
   ]);
 }
 
@@ -384,11 +396,16 @@ function collectCore() {
   coreItem = null;
   sfx.victory();
   mode = 'victory';
+  if (!game.flag('boss.vaultback')) {
+    game.setFlag('boss.vaultback');
+    game.unlockSpecial('special.kiln-mortar');
+    game.give('part.lodestar-core');
+  }
   const mins = Math.floor(playTime / 60);
   const secs = Math.floor(playTime % 60).toString().padStart(2, '0');
   showOverlay(
     'DEMO COMPLETE',
-    `You recovered the Graven core!\nThat should get the Marigold flying again.\n\nChits collected: ${pickups.chits}   ·   Time: ${mins}:${secs}`,
+    `You recovered the Graven core!\nThat should get the Marigold flying again.\n\nChits collected: ${pickups.chits}   ·   Time: ${mins}:${secs}\n\nFound in the core housing: the Kiln Mortar and a Lodestar Core part. Press R to switch specials, Tab to fit parts.`,
     'Press Enter / A to keep exploring',
     false,
   );
@@ -407,11 +424,20 @@ overlayEl.addEventListener('click', () => {
 let shake = 0;
 function updateHud() {
   if (!player) return;
-  startEl.hidden = input.pointerLocked || input.gamepadConnected || dialog !== null || mode !== 'play';
+  startEl.hidden = gear.open || input.pointerLocked || input.gamepadConnected || dialog !== null || mode !== 'play';
   lifeEl.style.width = `${(player.life / player.maxLife) * 100}%`;
   chitsEl.textContent = String(pickups.chits);
-  specialEl.hidden = !player.hasSpecial;
-  if (player.hasSpecial) pipsEl.childNodes.forEach((n, i) => (n as HTMLElement).classList.toggle('on', i < player!.specialAmmo));
+  const special = player.special;
+  specialEl.hidden = !special;
+  if (special) {
+    specialNameEl.textContent = special.name.toUpperCase() + (game.specials.length > 1 ? '  ⟳R' : '');
+    const max = player.specialMax;
+    pipsEl.childNodes.forEach((n, i) => {
+      const el = n as HTMLElement;
+      el.style.display = i < max ? '' : 'none';
+      el.classList.toggle('on', i < player!.specialAmmo);
+    });
+  }
   bossEl.hidden = !boss.active;
   bossFill.style.width = `${(boss.hp / boss.maxHp) * 100}%`;
   if (player.lockTarget) {
@@ -447,6 +473,7 @@ const idle: Partial<InputState> = {
   firePressed: false,
   kick: false,
   special: false,
+  cycleSpecial: false,
   lockOn: false,
 };
 
@@ -483,6 +510,16 @@ function updatePlay(state: InputState, elapsed: number) {
   const p = player!;
   if (mode !== 'play' || transition) state = { ...state, ...idle, talk: false, confirm: false, lookX: 0, lookY: 0 };
   if (mode === 'play') playTime += elapsed;
+  // Gear menu pauses the game.
+  if (gear.open) {
+    gear.update(state);
+    promptEl.style.display = 'none';
+    return;
+  }
+  if (state.menu && mode === 'play' && !dialog && !transition) {
+    gear.show();
+    return;
+  }
   if (dialog && (state.talk || state.confirm || state.firePressed)) advanceDialog();
   else {
     const interaction = nearestInteraction(p.pos);
@@ -496,7 +533,7 @@ function updatePlay(state: InputState, elapsed: number) {
   const steps = Math.max(1, Math.ceil(elapsed / MAX_STEP));
   const dt = elapsed / steps;
   for (let i = 0; i < steps; i++) {
-    let stepInput: InputState = i === 0 ? state : { ...state, lookX: 0, lookY: 0, jump: false, kick: false, firePressed: false, special: false };
+    let stepInput: InputState = i === 0 ? state : { ...state, lookX: 0, lookY: 0, jump: false, kick: false, firePressed: false, special: false, cycleSpecial: false, menu: false };
     if (dialog) stepInput = { ...stepInput, ...idle };
     cam.update(dt, stepInput, p.pos, p.lockTarget);
     p.update(dt, stepInput, cam.yaw, cam.forward, cam.aimPoint());
@@ -592,9 +629,14 @@ function updatePlay(state: InputState, elapsed: number) {
   // Area names, music and ambience.
   const inMarket = level.inMarket(p.pos);
   const nearRuin = p.pos.distanceTo(level.ruinDoorFront) < 14;
+  const district = inRuin ? null : level.districtAt(p.pos);
   const area = inRuin
     ? 'ANCIENT RUIN'
-    : inMarket
+    : district
+      ? district
+      : p.pos.z > 196 || Math.abs(p.pos.x) > 40
+        ? 'CITY OUTSKIRTS'
+        : inMarket
       ? 'SAFFRON RISE'
       : nearRuin
         ? 'RUIN ENTRANCE'
@@ -653,6 +695,7 @@ function frame(now: number) {
   }
 
   updateHud();
+  level.drawDistance.update(camera.position);
   camera.updateMatrixWorld();
   setListener(camera);
   render.render(elapsed);
@@ -686,6 +729,8 @@ Object.assign(window, {
     pickups,
     openDoor,
     enterRuin,
+    gear,
+    state: game,
     retry,
     get mode() {
       return mode;

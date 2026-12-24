@@ -3,6 +3,7 @@ import type { CollisionWorld } from '../engine/collision';
 import { sfx } from '../engine/audio';
 import { model } from '../engine/models';
 import type { Effects } from './effects';
+import { game } from './state';
 
 type Kind = 'chits' | 'health';
 
@@ -34,7 +35,10 @@ export interface Collector {
 
 /** Chit crystals and life energy dropped by Gravens. */
 export class Pickups {
-  chits = 0;
+  /** Chits held; kept in shared game state. */
+  get chits() {
+    return game.chits;
+  }
   private items: Pickup[] = [];
 
   constructor(
@@ -111,7 +115,7 @@ export class Pickups {
       }
       if (collected && who) {
         if (p.kind === 'chits') {
-          this.chits += p.amount;
+          game.addChits(p.amount);
           sfx.chits();
         } else {
           who.life = Math.min(who.maxLife, who.life + p.amount);

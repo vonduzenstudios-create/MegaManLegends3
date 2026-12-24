@@ -29,6 +29,7 @@ import { Folk } from './game/folkModel';
 import { loadCharacters, loadScenery, model, surroundings } from './engine/models';
 import type { Kickable, Target } from './game/types';
 import { game } from './game/state';
+import { spareValue } from './game/weapons/catalogue';
 import { GearMenu } from './game/ui/gearMenu';
 import { RepairShop, SHOP_NAME } from './game/shop';
 import { buildStorefront } from './game/shop/storefront';
@@ -234,13 +235,20 @@ const doorCore = {
   },
 };
 targets.push(doorCore);
-function openDoor() {
+function openDoor(quiet = false) {
+  if (doorOpen) return;
   doorOpen = true;
+  game.setFlag('door.ruin');
   door.core.visible = false;
+  world.removeBox(door.collider);
+  if (quiet) {
+    // Opened in an earlier session: already sunk into the floor.
+    door.door.position.y -= 5.8;
+    return;
+  }
   effects.explosion(doorCore.center);
   sfx.explode();
   sfx.rumble();
-  world.removeBox(door.collider);
   doorSink = 5.8;
   shake = 0.6;
   showArea('THE RUIN IS OPEN');
@@ -317,6 +325,7 @@ type Mode = 'select' | 'play' | 'gameover' | 'victory';
 let mode: Mode = 'select';
 hudEl.hidden = true;
 let player: Player | null = null;
+let companion: Npc | null = null;
 
 function startGame() {
   if (mode !== 'select') return;
@@ -329,6 +338,12 @@ function startGame() {
   if (new URLSearchParams(location.search).has('newgame')) game.reset();
   else game.load();
   chestOpen = game.flag('chest.ruin.seekers') === true;
+  // What an earlier session already did stays done: the door, the guardian.
+  if (game.flag('door.ruin')) openDoor(true);
+  if (game.flag('boss.vaultback')) {
+    bossDefeated = true;
+    boss.laidToRest();
+  }
   shop.syncLife();
   placeJunk();
   // ?skates gives the Gale Skates without refining them, for testing.
@@ -337,7 +352,7 @@ function startGame() {
   cam.yaw = level.spawnYaw;
 
   // Bex stays behind with the ship.
-  const companion = new Npc(
+  companion = new Npc(
     'Bex',
     new Folk('bex'),
     ["I'll stay with the Marigold and start patching the hull.", 'If the market has an engine part, grab it! And try not to break anything.'],
@@ -348,6 +363,7 @@ function startGame() {
   );
   npcs.push(companion);
   scene.add(companion.body.root);
+  if (bossDefeated) companion.lines.splice(0, companion.lines.length, ...BEX_AFTER);
 
   selectEl.hidden = true;
   hudEl.hidden = false;
@@ -386,6 +402,7 @@ const RUIN_LINES = [
   "A massive stone door, carved with glowing rings. It doesn't budge an inch.",
   'The crystal in the middle hums faintly. Maybe a few arc shots would wake it up.',
 ];
+const BEX_AFTER = ['You found a Graven core? That thing is perfect!', "Give me a little while and we'll be back in the air."];
 let chestOpen = false;
 function openChest() {
   if (!player || chestOpen) return;
@@ -481,11 +498,22 @@ function retry() {
     boss.reset();
     ruin.setGate(false);
   }
+  const died = p.pos.clone();
   p.revive();
-  const below = under.respawn(p.pos);
-  const spot = below ? below.pos : reachedCheckpoint ? ruin.checkpoint : ruin.entry;
-  p.place(spot, below ? below.yaw : 0);
-  cam.yaw = below ? below.yaw : 0;
+  const below = under.respawn(died);
+  if (below) {
+    p.place(below.pos, below.yaw);
+    cam.yaw = below.yaw;
+  } else if (ruin.contains(died)) {
+    p.place(reachedCheckpoint ? ruin.checkpoint : ruin.entry, 0);
+    cam.yaw = 0;
+  } else {
+    // Fell on the surface: get up where you fell, or back at the Marigold if that's nowhere.
+    const floor = world.floorAt(died.x, died.z, 0.1, died.y + 2);
+    const safe = Number.isFinite(floor) && floor > -50;
+    p.place(safe ? new THREE.Vector3(died.x, floor, died.z) : level.spawn, safe ? cam.yaw : level.spawnYaw);
+    if (!safe) cam.yaw = level.spawnYaw;
+  }
   cam.cut();
 }
 function collectCore() {
@@ -493,21 +521,32 @@ function collectCore() {
   coreItem = null;
   sfx.victory();
   mode = 'victory';
+  const found: string[] = [];
   if (!game.flag('boss.vaultback')) {
     game.setFlag('boss.vaultback');
-    game.unlockSpecial('special.kiln-mortar');
-    game.give('part.lodestar-core');
+    if (!game.hasSpecial('special.kiln-mortar')) {
+      game.unlockSpecial('special.kiln-mortar');
+      found.push('the Kiln Mortar');
+    }
+    if (game.has('part.lodestar-core')) {
+      const chits = spareValue('part.lodestar-core');
+      game.addChits(chits);
+      found.push(`a spare Lodestar Core, worth ${chits} Chits`);
+    } else {
+      game.give('part.lodestar-core');
+      found.push('a Lodestar Core part');
+    }
   }
   const mins = Math.floor(playTime / 60);
   const secs = Math.floor(playTime % 60).toString().padStart(2, '0');
+  const loot = found.length ? `\n\nFound in the core housing: ${found.join(' and ')}. Press R to switch specials, Tab to fit parts.` : '';
   showOverlay(
-    'DEMO COMPLETE',
-    `You recovered the Graven core!\nThat should get the Marigold flying again.\n\nChits collected: ${pickups.chits}   ·   Time: ${mins}:${secs}\n\nFound in the core housing: the Kiln Mortar and a Lodestar Core part. Press R to switch specials, Tab to fit parts.`,
+    'GUARDIAN DEFEATED',
+    `You recovered the Graven core!\nThat should get the Marigold flying again.\n\nChits: ${pickups.chits}   ·   Time: ${mins}:${secs}${loot}`,
     'Press Enter / A to keep exploring',
     false,
   );
-  const companion = npcs[npcs.length - 1];
-  companion.lines.splice(0, companion.lines.length, 'You found a Graven core? That thing is perfect!', "Give me a little while and we'll be back in the air.");
+  companion?.lines.splice(0, companion.lines.length, ...BEX_AFTER);
 }
 overlayEl.addEventListener('click', () => {
   if (mode === 'gameover') retry();

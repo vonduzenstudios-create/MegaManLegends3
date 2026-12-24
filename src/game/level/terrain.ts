@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { celRamp, model } from '../../engine/models';
 import { fbm, mulberry32 } from '../../engine/noise';
 import { BOUNDS, CRASH, MARKET, MARKET_RADIUS, pathDistance, terrainHeight } from './layout';
+import { CITY_START_Z, cityCover, roadAt, WORLD } from './cityLayout';
 
 const GRASS_A = new THREE.Color(0x7dc456);
 const GRASS_B = new THREE.Color(0x63a846);
@@ -56,13 +57,29 @@ function groundMaterial() {
   return mat;
 }
 
-/** Heightfield mesh with grass, path dirt and cliff colours baked into vertices. */
+/** Side of one square terrain tile; tiles out of view or far away are not drawn. */
+export const TERRAIN_TILE = 64;
+
+/** Heightfield tiles with grass, path dirt and cliff colours baked into vertices. */
 export function buildTerrain() {
-  const width = BOUNDS.maxX - BOUNDS.minX + 20;
-  const depth = BOUNDS.maxZ - BOUNDS.minZ + 20;
-  const geo = new THREE.PlaneGeometry(width, depth, Math.round(width), Math.round(depth));
+  const group = new THREE.Group();
+  const material = groundMaterial();
+  const x0 = WORLD.minX - 16;
+  const z0 = WORLD.minZ - 16;
+  for (let tz = z0; tz < WORLD.maxZ + 16; tz += TERRAIN_TILE) {
+    for (let tx = x0; tx < WORLD.maxX + 16; tx += TERRAIN_TILE) {
+      const mesh = new THREE.Mesh(terrainTile(tx, tz, TERRAIN_TILE), material);
+      mesh.receiveShadow = true;
+      group.add(mesh);
+    }
+  }
+  return group;
+}
+
+function terrainTile(x0: number, z0: number, size: number) {
+  const geo = new THREE.PlaneGeometry(size, size, size, size);
   geo.rotateX(-Math.PI / 2);
-  geo.translate((BOUNDS.minX + BOUNDS.maxX) / 2, 0, (BOUNDS.minZ + BOUNDS.maxZ) / 2);
+  geo.translate(x0 + size / 2, 0, z0 + size / 2);
 
   const pos = geo.getAttribute('position');
   const colors = new Float32Array(pos.count * 3);
@@ -77,10 +94,18 @@ export function buildTerrain() {
     c.copy(GRASS_A).lerp(GRASS_B, n * 0.6 + 0.5);
     c.lerp(GRASS_DRY, Math.max(0, fbm(x * 0.02, z * 0.02, 2, 5)) * 0.8);
 
-    const pd = pathDistance(x, z);
     const edgeWobble = fbm(x * 0.5, z * 0.5, 2, 33) * 0.6;
-    if (pd < 2.8 + edgeWobble) c.copy(DIRT).lerp(DIRT_DARK, Math.max(0, n) * 0.5);
-    else if (pd < 3.4 + edgeWobble) c.lerp(DIRT, 0.45);
+    if (z < CITY_START_Z + 20) {
+      const pd = pathDistance(x, z);
+      if (pd < 2.8 + edgeWobble) c.copy(DIRT).lerp(DIRT_DARK, Math.max(0, n) * 0.5);
+      else if (pd < 3.4 + edgeWobble) c.lerp(DIRT, 0.45);
+    }
+    if (z > CITY_START_Z - 4) {
+      // Worn verges along the roads; the roads themselves are paved on top.
+      const edge = roadAt(x, z).edge;
+      if (edge < 0.6 + edgeWobble) c.copy(DIRT).lerp(DIRT_DARK, Math.max(0, n) * 0.5);
+      else if (edge < 1.6 + edgeWobble) c.lerp(DIRT, 0.45);
+    }
 
     const dCrash = Math.hypot(x - CRASH.x + 6, z - CRASH.y + 2);
     if (dCrash < 9) c.lerp(SCORCH, (1 - dCrash / 9) * 0.7);
@@ -96,10 +121,8 @@ export function buildTerrain() {
   }
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   geo.computeVertexNormals();
-
-  const mesh = new THREE.Mesh(geo, groundMaterial());
-  mesh.receiveShadow = true;
-  return mesh;
+  geo.computeBoundingSphere();
+  return geo;
 }
 
 /** Is this spot clear for scenery (not on the path, plaza or crash site)? */
@@ -107,6 +130,8 @@ export function openGround(x: number, z: number, margin = 0) {
   if (pathDistance(x, z) < 4 + margin) return false;
   if (Math.hypot(x - MARKET.x, z - MARKET.y) < MARKET_RADIUS + 3 + margin) return false;
   if (Math.hypot(x - CRASH.x, z - CRASH.y) < 15 + margin) return false;
+  if (z > CITY_START_Z - 10 && cityCover(x, z) > 0) return false;
+  if (z > CITY_START_Z - 10 && roadAt(x, z).edge < 2 + margin) return false;
   return true;
 }
 
@@ -156,6 +181,7 @@ export function buildGroundCover() {
     // Grass hugs the path edges too; only keep it off the dirt itself.
     if (pathDistance(x, z) < 3 + margin) return false;
     if (Math.hypot(x - MARKET.x, z - MARKET.y) < MARKET_RADIUS + margin) return false;
+    if (z > CITY_START_Z - 10 && roadAt(x, z).edge < 0.5 + margin) return false;
     p.set(x, terrainHeight(x, z) - 0.02, z);
     return true;
   };

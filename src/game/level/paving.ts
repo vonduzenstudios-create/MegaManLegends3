@@ -94,3 +94,42 @@ export function ruinFloorMaterial(centre: THREE.Vector2, radius: number) {
     { uCentre: { value: centre }, uRadius: { value: radius } },
   );
 }
+
+/** City streets: small setts in courses, worn smooth and darker toward the middle. */
+export function streetMaterial() {
+  return patterned(
+    'street',
+    /* glsl */ `
+      vec2 g = vPave.xz;
+      float row = floor(g.y / 0.55);
+      float x = g.x / 0.8 + 0.5 * mod(row, 2.0) + pHash(vec2(row, 7.0)) * 0.2;
+      vec2 id = vec2(floor(x), row);
+      vec2 s = stone(vec2(fract(x), fract(g.y / 0.55)), vec2(0.8, 0.55), 0.03);
+      float h = pHash(id);
+      vec3 c = mix(vec3(0.50, 0.46, 0.42), vec3(0.66, 0.60, 0.52), floor(h * 4.0) / 3.0);
+      if (h > 0.93) c = vec3(0.62, 0.42, 0.26);
+      c *= 1.0 + 0.10 * s.y;
+      diffuseColor.rgb = mix(vec3(0.24, 0.21, 0.19), c, s.x);
+    `,
+    {},
+  );
+}
+
+/** Pavements and yards: big square flags. */
+export function flagstoneMaterial() {
+  return patterned(
+    'flags',
+    /* glsl */ `
+      vec2 q = vPave.xz / 1.6;
+      vec2 id = floor(q);
+      vec2 f = fract(q);
+      if (pHash(id) < 0.3) { id += floor(f.y * 2.0) * 0.41; f.y = fract(f.y * 2.0); }
+      vec2 s = stone(f, vec2(1.6, pHash(id) < 0.3 ? 0.8 : 1.6), 0.035);
+      float h = pHash(id + 0.3);
+      vec3 c = mix(vec3(0.70, 0.64, 0.55), vec3(0.82, 0.76, 0.66), floor(h * 4.0) / 3.0);
+      c *= 1.0 + 0.08 * s.y;
+      diffuseColor.rgb = mix(vec3(0.36, 0.32, 0.28), c, s.x);
+    `,
+    {},
+  );
+}

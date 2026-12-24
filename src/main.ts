@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { Input, type InputState } from './engine/input';
 import { CollisionWorld } from './engine/collision';
-import { sfx, unlockAudio } from './engine/audio';
+import * as audio from './engine/audio';
+import { setListener, setSpace, sfx, unlockAudio } from './engine/audio';
+import { RenderPipeline } from './engine/render';
 import { Music } from './engine/music';
 import { Ambience } from './engine/ambience';
 import { Player } from './game/player';
@@ -32,14 +34,10 @@ import { buildStorefront } from './game/shop/storefront';
 import { MARKET, MARKET_HEIGHT } from './game/level/layout';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFShadowMap;
-renderer.outputColorSpace = THREE.SRGBColorSpace;
-
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 500);
+const render = new RenderPipeline(canvas, scene, camera);
+const renderer = render.renderer;
 
 // Lighting: soft sky fill plus a sun that casts shadows around the player.
 const hemi = new THREE.HemisphereLight(0xcfe8ff, 0x8a9a6a, 1.55);
@@ -54,6 +52,7 @@ sun.shadow.camera.far = 140;
 sun.shadow.bias = -0.0005;
 sun.shadow.normalBias = 0.04;
 scene.add(sun, sun.target);
+render.setSun(sun);
 const SUN_OFFSET = new THREE.Vector3(30, 46, -14);
 /** The title camera looks the other way, so the sun swings round to match. */
 const TITLE_SUN = new THREE.Vector3(26, 40, 34);
@@ -91,6 +90,8 @@ function setEnvironment(inside: boolean, shop = false) {
     surroundings.ground.value.set(0x3a2818);
     surroundings.rim.value.set(0xffd090);
   }
+  render.setLook(shop ? 'shop' : inside ? 'ruin' : 'field');
+  setSpace(shop ? 'shop' : inside ? 'ruin' : 'field');
 }
 
 const effects = new Effects(scene);
@@ -526,9 +527,7 @@ function updateHud() {
 function resize() {
   const w = window.innerWidth;
   const h = window.innerHeight;
-  renderer.setSize(w, h, false);
-  camera.aspect = w / h;
-  camera.updateProjectionMatrix();
+  render.setSize(w, h);
 }
 window.addEventListener('resize', resize);
 resize();
@@ -636,8 +635,9 @@ function updatePlay(state: InputState, elapsed: number) {
     projectiles.update(dt);
     effects.update(dt);
   }
-  shake = Math.max(shake, boss.shake);
+  shake = Math.max(shake, boss.shake, render.shake);
   boss.shake = 0;
+  render.shake = 0;
   if (shake > 0) {
     camera.position.x += (Math.random() - 0.5) * shake * 0.5;
     camera.position.y += (Math.random() - 0.5) * shake * 0.5;
@@ -726,6 +726,7 @@ function updatePlay(state: InputState, elapsed: number) {
     if (lastArea && !inShop) showArea(area);
     lastArea = area;
   }
+  if (inRuin) render.setLook(boss.active ? 'boss' : 'ruin');
   music.play(inRuin ? (boss.active ? bossTheme : mode === 'victory' ? null : ruinTheme) : inMarket || inShop ? marketTheme : null);
   ambience.update(inRuin || inShop ? 0 : inMarket ? 0.25 : 1);
 
@@ -734,7 +735,8 @@ function updatePlay(state: InputState, elapsed: number) {
 }
 
 function frame(now: number) {
-  const elapsed = Math.min((now - last) / 1000, 1 / 20);
+  // rAF timestamps can trail performance.now() on the first frame; never step backwards.
+  const elapsed = THREE.MathUtils.clamp((now - last) / 1000, 0, 1 / 20);
   last = now;
   time += elapsed;
 
@@ -773,7 +775,9 @@ function frame(now: number) {
 
   updateHud();
   level.drawDistance.update(camera.position);
-  renderer.render(scene, camera);
+  camera.updateMatrixWorld();
+  setListener(camera);
+  render.render(elapsed);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
@@ -792,6 +796,9 @@ Object.assign(window, {
     cam,
     level,
     renderer,
+    render,
+    effects,
+    audio,
     startGame,
     advanceDialog,
     ruin,

@@ -303,10 +303,10 @@ export class Music {
   update() {
     const graph = audioGraph();
     if (!graph) return;
-    const { ctx, master, noiseBuffer } = graph;
+    const { ctx, music: master, noiseBuffer } = graph;
     if (!this.bus) {
       this.bus = ctx.createGain();
-      this.bus.gain.value = this.volume / 0.35;
+      this.bus.gain.value = this.volume;
       this.bus.connect(master);
     }
     if (this.wanted !== (this.current?.song ?? null)) {

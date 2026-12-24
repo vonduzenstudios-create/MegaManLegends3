@@ -134,6 +134,8 @@ function makeOutline(thickness: number) {
   return mat;
 }
 const outlines = { scenery: makeOutline(0.02), character: makeOutline(0.0125) };
+/** Is this one of the ink outline materials? */
+export const isOutline = (m: THREE.Material) => m === outlines.scenery || m === outlines.character;
 
 /** Unpack quantised attributes and add outline directions. */
 function unpack(geo: THREE.BufferGeometry) {

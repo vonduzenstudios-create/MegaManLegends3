@@ -124,6 +124,10 @@ export class ShopScreen {
     this.keeperLine = line;
     this.open = true;
     this.el.hidden = false;
+    // A button still held from the talk that opened the shop must not buy anything.
+    const pad = [...(navigator.getGamepads?.() ?? [])].find((g) => g?.connected);
+    const held = (i: number) => pad?.buttons[i]?.pressed ?? false;
+    this.pad = { up: held(12), down: held(13), lb: held(4) || held(14), rb: held(5) || held(15), a: held(0), b: held(1) };
     if (document.pointerLockElement) document.exitPointerLock();
     this.unsub = game.subscribe(() => this.render());
     shopSfx.open();
@@ -155,7 +159,7 @@ export class ShopScreen {
   }
 
   private onKey(e: KeyboardEvent) {
-    if (!this.open) return;
+    if (!this.open || (e.repeat && (e.code === 'Enter' || e.code === 'Space' || e.code === 'KeyF'))) return;
     const k = e.code;
     if (k === 'Escape' || k === 'Backspace' || k === 'Tab') {
       e.preventDefault();

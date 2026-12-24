@@ -1,4 +1,11 @@
 import * as THREE from 'three';
+import { isOutline } from './models';
+
+/**
+ * Ink outlines double a mesh's triangles but are only a pixel wide far off,
+ * and fog hides them anyway: past this they stop being drawn.
+ */
+export const INK_FAR = 80;
 
 export interface Range {
   /** Drawn only at least this far away (the far-off stand-ins of something detailed). */
@@ -26,7 +33,8 @@ export class DrawDistance {
       if (!(o instanceof THREE.Mesh)) return;
       if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
       const s = o.geometry.boundingSphere!.clone().applyMatrix4(o.matrixWorld);
-      this.add(o, s.center, s.radius, range);
+      const ink = !Array.isArray(o.material) && isOutline(o.material);
+      this.add(o, s.center, s.radius, ink ? { ...range, far: Math.min(range.far ?? Infinity, INK_FAR + s.radius) } : range);
     });
   }
 

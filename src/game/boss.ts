@@ -140,6 +140,14 @@ export class Boss implements Target {
     this.sync();
   }
 
+  /** Already beaten in an earlier session: gone, without the fanfare. */
+  laidToRest() {
+    this.state = 'dead';
+    this.hp = 0;
+    this.beam.visible = false;
+    this.root.visible = false;
+  }
+
   /** Wake up (the player stepped into the arena). */
   start() {
     if (this.state !== 'dormant') return;

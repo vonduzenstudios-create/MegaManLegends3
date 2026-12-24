@@ -4,6 +4,8 @@
  * turns junk into upgrades.
  */
 
+import { nameOf } from '../shop/catalog';
+
 export interface Loot {
   chits?: number;
   items?: string[];
@@ -22,12 +24,12 @@ export function junkFrom(pool: 'common' | 'uncommon') {
 
 /** Chests, by the id their network gives them (`<network>.<column>.<row>`). */
 export const CHEST_LOOT: Record<string, Loot> = {
-  // Runnels, the alcove off the south-east drain: one half of the jet skates.
-  'runnels.10.10': { chits: 300, items: ['junk.roller-wheels', 'junk.glow-sludge'] },
-  // Undervault, the dead end past the uptown stairs: the other half.
-  'undervault.1.2': { items: ['junk.thruster-nozzle'] },
+  // Runnels, the alcove off the south-east drain.
+  'runnels.10.10': { chits: 300, items: ['junk.compass-needle', 'junk.glow-sludge'] },
+  // Undervault, the dead end past the uptown stairs.
+  'undervault.1.2': { items: ['junk.humming-stone', 'junk.dented-kettle'] },
   'undervault.10.5': { items: ['part.focus-lens'] },
-  'undervault.10.9': { chits: 500, items: ['junk.humming-stone', 'junk.compass-needle'] },
+  'undervault.10.9': { chits: 500, items: ['junk.humming-stone', 'junk.music-box'] },
   // Sealed until the crossing's guardians fall.
   'undervault.reliquary': { chits: 1000, items: ['part.lodestar-core'] },
 };
@@ -39,20 +41,8 @@ export const HEAP_LOOT: Record<string, Loot> = {
   'undervault.3.8': { items: ['junk.music-box', 'junk.porcelain-shard', 'junk.fused-beads'] },
 };
 
-/** What kills sometimes leave behind. */
-export const KILL_LOOT = {
-  sumper: { chance: 0.4, items: ['junk.sumper-eye', 'junk.sumper-eye', 'junk.lamp-bulb', 'junk.copper-snarl', 'junk.glow-sludge'] },
-  graven: { chance: 0.25, items: ['junk.porcelain-shard', 'junk.porcelain-shard', 'junk.clay-pot', 'junk.fused-beads'] },
-};
-
-const NAMES: Record<string, string> = {
-  'part.focus-lens': 'the Focus Lens',
-  'part.lodestar-core': 'the Lodestar Core',
-};
-
-/** Display name for an id: the catalogue's if we know it, else made from the id. */
+/** Display name for an id, from the shop's catalogue. */
 export function lootName(id: string) {
-  if (NAMES[id]) return NAMES[id];
-  const word = id.replace(/^[a-z]+\./, '').replace(/-/g, ' ');
-  return `a ${word.replace(/\b\w/g, (m) => m.toUpperCase())}`;
+  const name = nameOf(id);
+  return id.startsWith('part.') ? `the ${name}` : name;
 }

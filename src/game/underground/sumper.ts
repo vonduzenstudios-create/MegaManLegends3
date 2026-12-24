@@ -36,6 +36,13 @@ export class Sumper extends Enemy {
     }
   }
 
+  die() {
+    super.die();
+    // Their lamp eyes often survive the wreck.
+    const junk = this.ctx.junk as { drop?(pos: THREE.Vector3, id: string): void } | undefined;
+    if (Math.random() < 0.4) junk?.drop?.(this.center.clone(), 'junk.sumper-eye');
+  }
+
   protected onHit(dir: THREE.Vector3) {
     this.vel.x += dir.x * 4;
     this.vel.z += dir.z * 4;

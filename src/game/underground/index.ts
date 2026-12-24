@@ -10,7 +10,7 @@ import type { Target } from '../types';
 import { ORIGIN as OLD_VAULT } from '../level/ruinInterior';
 import { ruinTheme } from '../songs';
 import { yawOf } from './build';
-import { lootName, junkFrom, CHEST_LOOT, HEAP_LOOT, KILL_LOOT, type Loot } from './loot';
+import { lootName, junkFrom, CHEST_LOOT, HEAP_LOOT, type Loot } from './loot';
 import { DISTRICT_NAME, type District } from './maps';
 import { buildRunnels, type NetworkSpot } from './runnels';
 import { runnelsTheme } from './songs';
@@ -64,10 +64,6 @@ export function buildUnderground(scene: THREE.Scene, world: CollisionWorld, ctx:
     ...vault.spawns.flyers.map((p) => new Flyer(ctx, p)),
   ];
   targets.push(...runnelsFoes, ...vaultFoes);
-  const kinds = new Map<Enemy, keyof typeof KILL_LOOT>();
-  for (const e of runnelsFoes) kinds.set(e, e instanceof Sumper ? 'sumper' : 'graven');
-  for (const e of vaultFoes) kinds.set(e, 'graven');
-  const looted = new Set<Enemy>();
 
   // The crossing's guardians wake when you first walk in, and the reliquary stays sealed until they fall.
   let ambush: Enemy[] | null = null;
@@ -376,18 +372,6 @@ export function buildUnderground(scene: THREE.Scene, world: CollisionWorld, ctx:
         if (s.lid) s.lid.rotation.x += ((game.flag(`chest.${s.id}`) ? -1.9 : 0) - s.lid.rotation.x) * Math.min(1, elapsed * 6);
       }
 
-      // Kills underground sometimes leave junk behind.
-      for (const [e, kind] of kinds) {
-        if (e.alive || looted.has(e)) continue;
-        looted.add(e);
-        const roll = KILL_LOOT[kind];
-        if (Math.random() < roll.chance) {
-          const id = roll.items[Math.floor(Math.random() * roll.items.length)];
-          game.give(id);
-          note(`Picked up ${lootName(id)}`);
-        }
-      }
-
       if (hero) {
         const p = hero.pos;
         // Climbing out of a district stairway.
@@ -396,10 +380,7 @@ export function buildUnderground(scene: THREE.Scene, world: CollisionWorld, ctx:
         // The crossing ambush.
         if (!ambush && !done && vault.inCrossing(p)) {
           ambush = vault.spawns.crossing.map((q, i) => (i < 4 ? new Hopper(ctx, q) : new Flyer(ctx, q)));
-          for (const e of ambush) {
-            targets.push(e);
-            kinds.set(e, 'graven');
-          }
+          targets.push(...ambush);
           sfx.rumble();
           hooks.showArea('GUARDIANS OF THE CROSSING');
         }
